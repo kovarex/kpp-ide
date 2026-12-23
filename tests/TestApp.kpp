@@ -71,7 +71,7 @@ suite Window
 
   test UsesAreListed : AppFixture
   {
-    this.app->showUses(CodePosition{"src/Belt/Belt.kpp", 13, 7, "isFull"});
+    this.app->showUses(CodePosition{"src/Belt/Belt.kpp", 12, CodePosition::NOT_KNOWN, "isFull"});
     this.waitForAnswer();
     std::String text = this.shown();
     check(has(text, "2 uses of isFull"), text);

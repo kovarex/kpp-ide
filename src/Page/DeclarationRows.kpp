@@ -259,10 +259,10 @@ private:
       i32 column = This::MARGIN;
       if (typeWidth > 0)
       {
-        CodeRows::putText(row, column, typeWidth, This::typeOf(declaration));
+        CodeRows::putText(row, column, typeWidth, This::typeOf(declaration), this.context.program, row.source);
         column += typeWidth + 2;
       }
-      i32 end = CodeRows::putText(row, column, nameWidth, declaration.nameAndRest());
+      i32 end = CodeRows::putText(row, column, nameWidth, declaration.nameAndRest(), this.context.program, row.source);
       if (this.showPlaces)
         row.put(std::max(end, column + nameWidth) + 2, 60, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);
       else
@@ -315,7 +315,7 @@ private:
       Row& row = this.entry(item, Action::ToggleCode(this.placeOf(item)));
       This::putSize(row, function.lineCount(), This::FULL_BAR_FUNCTION);
       i32 room = this.context.columns - This::TEXT_COLUMN - This::MARGIN;
-      i32 end = CodeRows::putText(row, This::TEXT_COLUMN, room, This::headOf(function));
+      i32 end = CodeRows::putText(row, This::TEXT_COLUMN, room, This::headOf(function), this.context.program, row.source);
       if (this.showPlaces)
         row.put(end + 2, this.context.columns - end - 2 - This::MARGIN, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);
       else

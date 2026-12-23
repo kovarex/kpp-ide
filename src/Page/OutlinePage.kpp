@@ -87,7 +87,7 @@ private:
     {
       std::StringView kind = type->type.empty() ? DeclarationRows::kindName(type->kind) : std::StringView(type->type);
       std::String head = std::toString(kind, " ", this.place.name, type->nameAndRest().substr(type->name.size()));
-      CodeRows::putText(title, DeclarationRows::MARGIN, room, head);
+      CodeRows::putText(title, DeclarationRows::MARGIN, room, head, context.program, title.source);
     }
     else
       title.put(DeclarationRows::MARGIN, room, file.path, Ink::Title);

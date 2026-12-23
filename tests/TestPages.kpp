@@ -35,6 +35,19 @@ suite Pages
     check(!has(text, "for (i32& item"));
   }
 
+  test TypesInAClassAreLinks : PageFixture
+  {
+    OutlinePage page(Place{"src/Belt/Belt.kpp", "Belt"});
+    page.rebuild(this.context);
+    std::Vector<std::String> linked;
+    for (const Row& row : page.rows)
+      for (const Span& span : row.spans)
+        if (span.action == Action::Tag::GoToName)
+          linked.push_back(span.text);
+    check(std::find(linked.begin(), linked.end(), "Entity") != linked.end()); // its base
+    check(std::find(linked.begin(), linked.end(), "Vector") == linked.end()); // the library's
+  }
+
   test TypeShowsHowMuchIsInIt : PageFixture
   {
     PackagePage page("src/Belt");

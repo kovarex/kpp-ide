@@ -319,8 +319,29 @@ private:
       add(name, Ink::Text, Action::None());
   }
 
-  void ask(QuestionKind kind, const CodePosition& position)
+  // With the column of its name, looked for from its line on.
+  CodePosition located(const CodePosition& position)
   {
+    CodePosition result = position;
+    if (position.column != CodePosition::NOT_KNOWN)
+      return result;
+    result.column = 0;
+    const SourceText& source = this.context.textOf(position.path);
+    for (const Token& token : source.tokens)
+      if (token.offset >= source.lineStarts[position.line - 1] &&
+          std::StringView(source.text).substr(token.offset, token.length) == std::StringView(position.name))
+      {
+        while (result.line < source.lineStarts.size() && source.lineStarts[result.line] <= token.offset)
+          ++result.line;
+        result.column = token.offset - source.lineStarts[result.line - 1]; // (before it there is only code, no other characters)
+        break;
+      }
+    return result;
+  }
+
+  void ask(QuestionKind kind, const CodePosition& place)
+  {
+    CodePosition position = this.located(place);
     this.askedFrom = &this.currentPage();
     if (!this.server.isReady())
       this.news = std::toString("Asking kpp about ", position.name,

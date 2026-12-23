@@ -7,12 +7,14 @@ class Program
   std::HashMap<std::String, Package*> packages;
   Package^ top;
   std::Vector<Symbol> symbols;
+  std::HashSet<std::String> typeNames;
 
 public:
   Program(std::filesystem::path root) : root(std::move(root)) { this.refresh(); }
   const std::filesystem::path& getRoot() const { return this.root; }
   const Package& getTop() const { return *this.top; }
   const std::Vector<Symbol>& getSymbols() const { return this.symbols; }
+  bool hasType(const std::String& name) const { return this.typeNames.contains(name); }
   usize fileCount() const { return this.files.size(); }
 
   // Reads the files that are new or changed; false when nothing did.
@@ -214,6 +216,7 @@ private:
   void makeSymbols()
   {
     this.symbols.clear();
+    this.typeNames.clear();
     std::Function<void(const SourceFile&, const std::Vector<Declaration>&, const Declaration*)> add =
       [&](const SourceFile& file, const std::Vector<Declaration>& declarations, const Declaration* owner)
       {
@@ -221,6 +224,8 @@ private:
         {
           if (declaration.kind != DeclarationKind::Namespace)
             this.symbols.push_back(Symbol{&declaration, &file, owner});
+          if (declaration.kind.isType() || declaration.kind == DeclarationKind::Alias)
+            this.typeNames.insert(declaration.name);
           add(file, declaration.children, &declaration);
         }
       };

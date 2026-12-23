@@ -31,8 +31,8 @@ public:
         row.put(span.column, room, span.text, span.ink);
   }
 
-  // Code that is no line of a file: a declaration's head.
-  static i32 putText(Row& row, i32 column, i32 width, const std::String& text)
+  // Code that is no line of a file: a part of the declaration at the position. The program's types in it are links.
+  static i32 putText(Row& row, i32 column, i32 width, const std::String& text, const Program& program, const CodePosition& at)
   {
     SourceText source = SourceText::of(text);
     CodeRows code(text, source);
@@ -43,9 +43,12 @@ public:
       const Span& span = line.spans[i];
       i32 room = column + width - span.column;
       bool isLast = i + 1 == line.spans.size();
+      Action action;
+      if (span.ink == Ink::Type && program.hasType(span.text))
+        action = Action::GoToName(CodePosition{at.path, at.line, CodePosition::NOT_KNOWN, span.text});
       if (span.width < room || isLast && span.width == room)
       {
-        end = row.put(span.column, room, span.text, span.ink);
+        end = row.put(span.column, room, span.text, span.ink, std::move(action));
         continue;
       }
       return row.put(room > 0 ? span.column : end, std::max(1, room), isLast ? std::StringView(span.text) : std::StringView("…"),
