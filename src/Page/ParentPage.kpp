@@ -68,7 +68,7 @@ private:
   {
     this.addTitle(context, package.name, Action::OpenPackage(package.path));
     if (!package.packages.empty())
-      DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), 1);
+      DeclarationRows::addHeading(this.rows, "Packages", 1);
     for (const Package^& inner : package.packages)
     {
       Row& row = this.addRow();

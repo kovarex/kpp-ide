@@ -1,5 +1,4 @@
-// The rows of declarations: a list with a heading for each kind of them, each on one row, functions with their size and, when
-// opened, their code below them.
+// The rows of declarations: a list with a heading for each kind of them, each on one row and, when opened, their code below them.
 class DeclarationRows
 {
   struct Item
@@ -22,11 +21,11 @@ public:
   static constexpr i32 KIND_WIDTH = 7;
   static constexpr i32 NAME_COLUMN = This::KIND_COLUMN + This::KIND_WIDTH + 1;
   static constexpr i32 MARGIN = 2;
-  static constexpr u32 FULL_BAR_FUNCTION = 100;
   static constexpr u32 FULL_BAR_TYPE = 1000;
 
   bool byName = false;                   // instead of the order in the file
   bool showPlaces = false;               // the file of each, for declarations of several files
+  bool showSizes = false;                // how long types are and how much is in them
   std::Optional<Layout> layout;          // of the class whose data they are, to show their sizes
   std::Vector<Place>* open = nullptr;    // those whose code is shown
 
@@ -49,8 +48,11 @@ public:
     std::Vector<Item> types = this.chosen([](const Declaration& d) { return d.kind.isScope(); });
     if (types.empty())
       return;
-    Row& heading = This::addHeading(this.rows, "Types", types.size(), This::KIND_COLUMN);
-    This::putSizeHeads(heading);
+    i32 kindColumn = this.showSizes ? This::KIND_COLUMN : This::MARGIN;
+    i32 nameColumn = kindColumn + This::KIND_WIDTH + 1;
+    Row& heading = This::addHeading(this.rows, "Types", kindColumn);
+    if (this.showSizes)
+      This::putSizeHeads(heading);
     i32 nameWidth = 12;
     for (const Item& item : types)
       nameWidth = std::max(nameWidth, utf8::length(this.shownName(item)));
@@ -59,12 +61,15 @@ public:
     {
       const Declaration& type = *item.declaration;
       Row& row = this.entry(item, Action::OpenPlace(this.placeOf(item)));
-      This::putSize(row, type.lineCount(), This::FULL_BAR_TYPE);
-      This::putInside(row, u32(type.children.size()));
-      row.put(This::KIND_COLUMN, This::KIND_WIDTH, This::kindName(type.kind), Ink::Keyword);
-      row.put(This::NAME_COLUMN, nameWidth, this.shownName(item), Ink::Type, Action::OpenPlace(this.placeOf(item)));
+      if (this.showSizes)
+      {
+        This::putSize(row, type.lineCount(), This::FULL_BAR_TYPE);
+        This::putInside(row, u32(type.children.size()));
+      }
+      row.put(kindColumn, This::KIND_WIDTH, This::kindName(type.kind), Ink::Keyword);
+      row.put(nameColumn, nameWidth, this.shownName(item), Ink::Type, Action::OpenPlace(this.placeOf(item)));
       row.second = Action::ToggleCode(this.placeOf(item));
-      this.putComment(row, This::NAME_COLUMN + nameWidth + 2, type);
+      this.putComment(row, nameColumn + nameWidth + 2, type);
       this.addCode(item);
     }
   }
@@ -114,14 +119,13 @@ public:
     this.addNamesOf("Aliases", [](const Declaration& d) { return d.kind == DeclarationKind::Alias; });
   }
 
-  static Row& addHeading(std::Vector<Row>& rows, std::StringView text, usize count, i32 column)
+  static Row& addHeading(std::Vector<Row>& rows, std::StringView text, i32 column)
   {
     if (!rows.empty() && rows.back().kind != RowKind::Empty)
       rows.push_back(Row{RowKind::Empty});
     rows.push_back(Row{RowKind::Heading});
     Row& row = rows.back();
-    i32 end = row.put(column, 30, text, Ink::Title);
-    row.put(end + 1, 10, std::toString(count), Ink::Dim);
+    row.put(column, 30, text, Ink::Title);
     return row;
   }
 
@@ -191,11 +195,6 @@ public:
   }
 
 private:
-  Row& heading(std::StringView text, usize count, i32 column = This::TEXT_COLUMN)
-  {
-    return This::addHeading(this.rows, text, count, column);
-  }
-
   Row& entry(const Item& item, Action action)
   {
     this.rows.push_back(Row{});
@@ -267,7 +266,7 @@ private:
     std::Vector<Item> data = this.chosen(wanted);
     if (data.empty())
       return;
-    this.heading(title, data.size(), This::MARGIN);
+    This::addHeading(this.rows, title, This::MARGIN);
     for (const Item& item : data)
     {
       const Declaration& declaration = *item.declaration;
@@ -293,16 +292,15 @@ private:
     std::Vector<Item> found = this.chosen(wanted);
     if (found.empty())
       return;
-    This::addHeading(this.rows, title, found.size(), 1);
+    This::addHeading(this.rows, title, 1);
     for (const Item& item : found)
     {
       const Declaration& declaration = *item.declaration;
       bool isType = declaration.kind.isScope();
       CodePosition position{item.path, declaration.line, 0, declaration.name};
       Row& row = this.entry(item, isType ? Action::OpenPlace(this.placeOf(item)) : Action::OpenLine(position));
-      bool hasLines = isType || declaration.kind.isFunction();
       This::putNameAndLines(row, this.context.columns, this.shownName(item), isType ? Ink::Type : Ink::Text,
-                            hasLines ? withThousands(declaration.lineCount()) : std::String());
+                            isType ? withThousands(declaration.lineCount()) : std::String());
     }
   }
 
@@ -346,15 +344,13 @@ private:
     std::Vector<Item> functions = this.chosen(wanted);
     if (functions.empty())
       return;
-    Row& heading = this.heading(title, functions.size());
-    heading.putRight(0, This::LINES_WIDTH, "lines", Ink::Dim);
+    This::addHeading(this.rows, title, This::MARGIN);
     for (const Item& item : functions)
     {
       const Declaration& function = *item.declaration;
       Row& row = this.entry(item, Action::ToggleCode(this.placeOf(item)));
-      This::putSize(row, function.lineCount(), This::FULL_BAR_FUNCTION);
-      i32 room = this.roomFrom(This::TEXT_COLUMN);
-      i32 end = CodeRows::putText(row, This::TEXT_COLUMN, room, This::headOf(function), this.context.program, row.source);
+      i32 room = this.roomFrom(This::MARGIN);
+      i32 end = CodeRows::putText(row, This::MARGIN, room, This::headOf(function), this.context.program, row.source);
       if (this.showPlaces)
         This::putFile(row, end + 2, this.context.columns, row.source);
       else

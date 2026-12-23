@@ -27,7 +27,7 @@ class App
   static constexpr i32 WHEEL_ROWS = 3;
   static constexpr i32 SEARCH_COLUMNS = 34;
   static constexpr const char* HINT =
-    "click a name: go there   beside it: its code   right click: uses   type: search   Tab: view   F9: options";
+    "click a name: go there   beside it: its code   right click: uses   type: search   Space: all code   Tab: view   F9: options";
 
 public:
   // The window is there already.
@@ -110,7 +110,9 @@ public:
         this.go(-1);
       case Action::Tag::Forward:
         this.go(1);
-      case Action::Tag::ToggleCode, Action::Tag::ShowCode:
+      case Action::Tag::ToggleWholeCode:
+        this.toggleWholeCode();
+      case Action::Tag::ToggleCode:
         if (this.currentPage().act(action))
           this.rebuild();
       case Action::Tag::SetOption:
@@ -158,6 +160,24 @@ public:
     this.select(this.currentPage().rowOf(target ? target->line : position.line));
     if (target && position.line != target->line)
       this.select(this.currentPage().rowOf(position.line));
+  }
+
+  // The code of all that is on the page instead of the overview, or back, at what was being read.
+  void toggleWholeCode()
+  {
+    Page& page = this.currentPage();
+    u32 line = 0;
+    if (!this.shownInside.empty())
+      line = this.shownInside.back()->line;
+    else if (page.selected >= 0 && page.selected < i32(page.rows.size()))
+      line = page.rows[page.selected].source.line;
+    if (!page.act(Action::ToggleWholeCode()))
+      return;
+    page.selected = -1;
+    page.scroll = 0;
+    this.rebuild();
+    if (line > 0)
+      this.select(page.rowOf(line));
   }
 
   void goToName(const CodePosition& place)
@@ -440,13 +460,14 @@ private:
       add(inner->name, Ink::Function, Action::ShowLine(inner->line));
   }
 
-  // The file, unless it is the one named after its class, and the classes, one inside another.
+  // The file, unless it is named after its class and has nothing else, and the classes, one inside another.
   template<typename Add>
-  static void addPlace(const Place& place, const Add& add)
+  void addPlace(const Place& place, const Add& add)
   {
+    const SourceFile* source = this.program.file(place.path);
     std::String file = place.path.substr(place.path.rfind('/') + 1); // (npos + 1 is 0)
     std::Vector<usize> ends = place.nameEnds();
-    if (ends.empty() || place.name.substr(0, ends[0]) + ".kpp" != file)
+    if (ends.empty() || place.name.substr(0, ends[0]) + ".kpp" != file || source && source->declarations.size() > 1)
       add(file, ends.empty() ? Ink::Text : Ink::Link, Action::OpenPlace(Place{place.path}));
     for (usize i = 0; i < ends.size(); ++i)
     {
@@ -528,6 +549,12 @@ private:
     if (control && (IsKeyPressed(KEY_T) || IsKeyPressed(KEY_P) || IsKeyPressed(KEY_F)))
       this.search.focused = true;
     bool backspace = IsKeyPressed(KEY_BACKSPACE) && (!this.search.focused || this.search.text.empty());
+    if (!this.search.focused && IsKeyPressed(KEY_SPACE))
+    {
+      while (GetCharPressed()) // it begins no search
+        ;
+      this.act(Action::ToggleWholeCode());
+    }
     if (!alt && !backspace && this.search.type())
     {
       this.search.focused = true;

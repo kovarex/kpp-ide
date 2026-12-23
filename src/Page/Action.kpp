@@ -9,7 +9,7 @@ union enum class Action
     {OpenFile, CodePosition}, // the whole file, with the line's entry selected
     {ShowLine, u32}, // on the same page
     {ToggleCode, Place},
-    {ShowCode, bool},
+    {ToggleWholeCode, void},
     {GoToName, CodePosition},
     {SetOption, OptionValue},
     {Back, void},

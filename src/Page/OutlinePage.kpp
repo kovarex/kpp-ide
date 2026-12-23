@@ -6,8 +6,6 @@ class OutlinePage : public Page
   std::Vector<Place> open;
 
 public:
-  bool hasChoices = true; // of what to show
-
   OutlinePage(const Place& place) : place(place) {}
   const Place& getPlace() const { return this.place; }
   virtual std::String getPath() const override { return this.place.path; }
@@ -23,8 +21,8 @@ public:
 
   virtual bool act(const Action& action) override
   {
-    if (action == Action::Tag::ShowCode)
-      this.showCode = action[Action::Tag::ShowCode];
+    if (action == Action::Tag::ToggleWholeCode)
+      this.showCode = !this.showCode;
     else if (action == Action::Tag::ToggleCode)
       togglePlace(this.open, action[Action::Tag::ToggleCode]);
     else
@@ -96,15 +94,5 @@ private:
       title.put(DeclarationRows::MARGIN, room, file.path, Ink::Title);
     if (type && !type->comment.empty())
       this.addRow().put(DeclarationRows::MARGIN, room, type->comment, Ink::Comment);
-
-    if (!this.hasChoices)
-      return;
-    Row& choices = this.addRow();
-    i32 column = choices.put(DeclarationRows::MARGIN, 6, "show:", Ink::Dim) + 1;
-    column = putChoice(choices, column, "overview", !this.showCode, Action::ShowCode(false));
-    column = putChoice(choices, column, "all its code", this.showCode, Action::ShowCode(true));
-    if (type)
-      DeclarationRows::putFile(choices, choices.put(column + 2, 6, "file:", Ink::Dim) + 1, context.columns,
-                               CodePosition{file.path, type->line}); // (the title may have moved in memory)
   }
 };

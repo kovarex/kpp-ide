@@ -61,8 +61,7 @@ suite Window
   test TooltipShowsWhatIsInside : AppFixture
   {
     std::String type = tooltipOf(*this.app, Action::GoToName(CodePosition{"src/Main.kpp", 3, CodePosition::NOT_KNOWN, "Belt"}));
-    check(has(type, "Private data 2"), type);
-    check(!has(type, "show:"), type);
+    check(has(type, "Private data"), type);
     std::String method = tooltipOf(*this.app, Action::ToggleCode(Place{"src/Belt/Belt.kpp", "Belt::update"}));
     check(has(method, "for (i32& item : this.items)"), method);
     check(tooltipOf(*this.app, Action::ToggleCode(Place{"src/Belt/Belt.kpp", "Belt::speed"})).empty());
@@ -116,6 +115,23 @@ suite Window
     check(this.app->getOptionsFile().options.tooltipDelay == 0);
   }
 
+  test WholeCodeAndBackAtTheSamePlace : AppFixture
+  {
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt"}));
+    Page& page = this.app->currentPage();
+    page.selected = page.rowOf(16);
+    require(page.selected >= 0);
+    this.app->act(Action::ToggleWholeCode());
+    require(page.selected >= 0);
+    check(page.rows[page.selected].kind == RowKind::Code);
+    check(page.rows[page.selected].source.line == 16);
+    this.app->followReading();
+    this.app->act(Action::ToggleWholeCode());
+    require(page.selected >= 0);
+    check(page.rows[page.selected].kind == RowKind::Entry);
+    check(has(page.rows[page.selected].str(), "update"));
+  }
+
   test AddressHasTheWholeWay : AppFixture
   {
     const auto address = [&this]
@@ -132,6 +148,8 @@ suite Window
     check(address() == "example / src / Belt / Belt / Lane", address());
     this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp"}));
     check(address() == "example / src / Belt / Belt.kpp", address());
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Ring.kpp", "Ring"}));
+    check(address() == "example / src / Belt / Ring.kpp / Ring", address()); // the file has an alias too
   }
 
   test NameOfOneDeclarationNeedsNoCompiler : AppFixture

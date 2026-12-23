@@ -34,6 +34,7 @@ protected:
     DeclarationRows list(this.rows, context);
     list.byName = true;
     list.showPlaces = true;
+    list.showSizes = true;
     list.open = &this.open;
     for (const SourceFile* file : package->files)
     {
@@ -55,7 +56,7 @@ private:
     if (package.packages.empty())
       return;
 
-    Row& heading = DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), DeclarationRows::KIND_COLUMN);
+    Row& heading = DeclarationRows::addHeading(this.rows, "Packages", DeclarationRows::KIND_COLUMN);
     DeclarationRows::putSizeHeads(heading);
     i32 nameWidth = 12;
     u32 largest = 1;

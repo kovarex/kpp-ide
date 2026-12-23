@@ -54,9 +54,7 @@ private:
       return;
     if (this.content == TooltipContent::Inside && (!declaration || declaration->kind.isScope()))
     {
-      OutlinePage page(place);
-      page.hasChoices = false;
-      this.take(std::move(page), context);
+      this.take(OutlinePage(place), context);
       return;
     }
     if (declaration && !declaration->comment.empty())
