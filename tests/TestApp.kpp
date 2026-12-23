@@ -149,26 +149,6 @@ suite Window
     check(has(page.rows[page.selected].str(), "update"));
   }
 
-  test SpaceShowsTheCodeOfWhatIsSelected : AppFixture
-  {
-    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt"}));
-    Page& page = this.app->currentPage();
-    this.app->toggleSelectedCode(); // nothing is selected: the class
-    check(has(this.shown(), "void add(i32 item)\n"), this.shown());
-    check(!has(this.shown(), "Methods"));
-    this.app->toggleSelectedCode();
-    check(has(this.shown(), "Methods"));
-    page.selected = page.rowOf(16);
-    this.app->toggleSelectedCode();
-    check(has(this.shown(), "Methods"));
-    check(has(this.shown(), "for (i32& item : this.items)"));
-    check(!has(this.shown(), "this.items.push_back(item)"));
-    ++page.selected; // in its code
-    this.app->toggleSelectedCode();
-    check(!has(this.shown(), "for (i32& item : this.items)"));
-    check(has(page.rows[page.selected].str(), "update"));
-  }
-
   test QuickTapsAreNotMissed : AppFixture
   {
     this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt"}));
@@ -177,6 +157,7 @@ suite Window
     this.app->frame();
     check(this.app->currentPage().getName() == "Belt", this.app->currentPage().getName());
     check(!has(this.shown(), "Methods"));
+    check(has(this.shown(), "void add(i32 item)\n"), this.shown()); // the code of the class
     this.tap(KEY_B, 'b');
     this.app->frame();
     check(this.app->currentPage().getName() == "search: b", this.app->currentPage().getName());

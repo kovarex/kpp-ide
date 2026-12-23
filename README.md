@@ -10,8 +10,8 @@ dropped on the window is opened instead.
   many things are directly inside it (packages and types in a package; data, methods and types in a class). A `README.md` in a
   package's folder gives its description.
 - **A class** reads as a header does: its data with types, defaults and comments, then its methods, each with the public,
-  protected and private ones apart, and the static ones after the others. A click on a method opens its code in place, another closes it. Space does the same for the
-  selected entry. Shift+Space shows the code of the whole class, and the overview again.
+  protected and private ones apart, and the static ones after the others. A click on a method opens its code in place, another closes it. Space shows the code of the whole
+  class, and the overview again.
 - **On top** is the way to what is shown: packages, classes, inner classes and the method being read, each a link. The file is
   there too when it has more than the class it is named after.
 - **On the left** is the list one level up: of the package around a package or a class, or of the class around an inner class.
@@ -29,8 +29,7 @@ dropped on the window is opened instead.
 | Shift+F12 | the uses of the selected entry |
 | Ctrl+wheel, Ctrl+plus, Ctrl+minus | the text's size |
 | Shift+wheel | move long code sideways |
-| Space | the code of the selected entry in its place, or close it; of the whole class when nothing is selected |
-| Shift+Space | the code of the whole class or file, or its overview again |
+| Space | the code of the whole class or file, or its overview again |
 | Tab | the next view: default, or optimiser, where data shows its size in memory, as in `TransportLine[128]` |
 | Ctrl+B, F9, F5 | the list beside the page, the options, read changed files (it also does when its window is chosen) |
 

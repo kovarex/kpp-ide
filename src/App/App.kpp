@@ -28,8 +28,8 @@ class App
   static constexpr i32 WHEEL_ROWS = 3;
   static constexpr i32 SEARCH_COLUMNS = 34;
   static constexpr const char* HINT =
-    "click a name: go there   beside it, Space: its code   Shift+Space: all code   right click: uses   type: search   "
-    "Tab: view   F9: options";
+    "click a name: go there   beside it: its code   Space: overview or code   right click: uses   type: search   Tab: view   "
+    "F9: options";
 
 public:
   // The window is there already.
@@ -164,23 +164,6 @@ public:
     this.select(this.currentPage().rowOf(target ? target->line : position.line));
     if (target && position.line != target->line)
       this.select(this.currentPage().rowOf(position.line));
-  }
-
-  // The code of the selected entry, in its place; of the class when none is selected.
-  void toggleSelectedCode()
-  {
-    Page& page = this.currentPage();
-    OutlinePage* outline = dynamic_cast<OutlinePage*>(&page);
-    bool isSelected = page.selected >= 0 && page.selected < i32(page.rows.size()) &&
-                      page.rows[page.selected].kind != RowKind::Title;
-    if (outline && (outline->showsWholeCode() || !isSelected))
-      this.act(Action::ToggleWholeCode());
-    else if (!isSelected)
-      return;
-    else if (page.rows[page.selected].open || page.rows[page.selected].kind == RowKind::Code)
-      this.closeCode();
-    else if (const Action* code = page.rows[page.selected].codeToggle())
-      this.act(Action(*code)); // (a copy: the row goes away)
   }
 
   // The code of all that is on the page instead of the overview, or back, at what was being read.
@@ -603,10 +586,7 @@ private:
       this.search.focused = true;
     bool backspace = keys::isPressed(KEY_BACKSPACE) && (!this.search.focused || this.search.text.empty());
     if (!this.search.focused && keys::isPressed(KEY_SPACE))
-      if (shift)
-        this.act(Action::ToggleWholeCode());
-      else
-        this.toggleSelectedCode();
+      this.act(Action::ToggleWholeCode());
     if (!alt && !backspace && this.search.type())
     {
       this.search.focused = true;
