@@ -60,7 +60,7 @@ private:
     if (package.packages.empty())
       return;
 
-    Row& heading = DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), DeclarationRows::NAME_COLUMN);
+    Row& heading = DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), DeclarationRows::KIND_COLUMN);
     DeclarationRows::putSizeHeads(heading);
     i32 nameWidth = 12;
     u32 largest = 1;
@@ -76,6 +76,7 @@ private:
       row.action = Action::OpenPackage(inner->path);
       DeclarationRows::putSize(row, inner->allLines, largest);
       DeclarationRows::putInside(row, u32(inner->packages.size()) + inner->types);
+      row.put(DeclarationRows::KIND_COLUMN, DeclarationRows::KIND_WIDTH, "package", Ink::Keyword);
       row.put(DeclarationRows::NAME_COLUMN, nameWidth, inner->name, Ink::Link);
       row.put(textColumn, context.columns - textColumn - DeclarationRows::MARGIN, inner->description, Ink::Comment);
     }

@@ -15,8 +15,8 @@ suite Pages
     check(!has(text, "4 files"));
     check(has(page.rows[0].str(), "order: file  largest first  name"));
     check(has(text, "Belt"));
-    check(has(text, "     34                  1  Belt    "));
-    check(has(text, "      9                  2  Entity\n"));
+    check(has(text, "     34                  1  package Belt    "));
+    check(has(text, "      9                  2  package Entity\n"));
     check(has(text, "Moves items along the ground."));
     check(has(text, "i32 main()"));
   }
@@ -39,7 +39,7 @@ suite Pages
   {
     PackagePage page("src/Belt");
     page.rebuild(this.context);
-    check(has(textOf(page), "     32                  8  Belt "), textOf(page));
+    check(has(textOf(page), "     32                  8  class   Belt "), textOf(page));
   }
 
   test EveryEntryIsOneRow : PageFixture

@@ -23,7 +23,9 @@ public:
   static constexpr i32 BAR_COLUMN = This::LINES_WIDTH + 1;
   static constexpr i32 TEXT_COLUMN = This::BAR_COLUMN + Row::BAR_WIDTH + 2;
   static constexpr i32 INSIDE_WIDTH = 6;
-  static constexpr i32 NAME_COLUMN = This::TEXT_COLUMN + This::INSIDE_WIDTH + 2; // after both numbers of a package or type
+  static constexpr i32 KIND_COLUMN = This::TEXT_COLUMN + This::INSIDE_WIDTH + 2; // after both numbers of a package or type
+  static constexpr i32 KIND_WIDTH = 7;
+  static constexpr i32 NAME_COLUMN = This::KIND_COLUMN + This::KIND_WIDTH + 1;
   static constexpr i32 MARGIN = 2;
   static constexpr u32 FULL_BAR_FUNCTION = 100;
   static constexpr u32 FULL_BAR_TYPE = 1000;
@@ -53,23 +55,21 @@ public:
     std::Vector<Item> types = this.chosen([](const Declaration& d) { return d.kind.isScope(); });
     if (types.empty())
       return;
-    Row& heading = This::addHeading(this.rows, "Types", types.size(), This::NAME_COLUMN);
+    Row& heading = This::addHeading(this.rows, "Types", types.size(), This::KIND_COLUMN);
     This::putSizeHeads(heading);
     i32 nameWidth = 12;
     for (const Item& item : types)
       nameWidth = std::max(nameWidth, utf8::length(this.shownName(item)));
     nameWidth = std::min(nameWidth, 44);
-    i32 kindColumn = This::NAME_COLUMN + nameWidth + 2;
-    heading.put(kindColumn, 8, "kind", Ink::Dim);
     for (const Item& item : types)
     {
       const Declaration& type = *item.declaration;
       Row& row = this.entry(item, Action::OpenPlace(this.placeOf(item)));
       This::putSize(row, type.lineCount(), This::FULL_BAR_TYPE);
       This::putInside(row, u32(type.children.size()));
+      row.put(This::KIND_COLUMN, This::KIND_WIDTH, This::kindName(type.kind), Ink::Keyword);
       row.put(This::NAME_COLUMN, nameWidth, this.shownName(item), Ink::Type);
-      row.put(kindColumn, 8, This::kindName(type.kind), Ink::Keyword);
-      this.putComment(row, kindColumn + 9, type);
+      this.putComment(row, This::NAME_COLUMN + nameWidth + 2, type);
     }
   }
 
