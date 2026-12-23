@@ -1,0 +1,50 @@
+// How large a class and its data are in memory, as `kpp query layout` says it.
+class Layout
+{
+public:
+  u64 size = 0;
+  std::HashMap<std::String, u64> fields;
+
+  // Of the answer's lines: `class Belt  src/Belt.kpp:3: size 48, alignment 8`, then `offset size type name  (a note)` each.
+  // Nothing when it is no layout.
+  static std::Optional<Layout> parse(std::StringView rest)
+  {
+    Layout result;
+    bool isFirst = true;
+    while (!rest.empty())
+    {
+      usize end = std::min(rest.find('\n'), rest.size());
+      std::StringView line = trimmed(rest.substr(0, end));
+      rest = rest.substr(std::min(end + 1, rest.size()));
+      if (isFirst)
+      {
+        usize at = line.find(": size ");
+        if (at == std::StringView::npos)
+          return std::nullopt;
+        result.size = u64(numberOf(line.substr(at + 7)));
+        isFirst = false;
+      }
+      else if (!line.empty() && This::isDigit(line[0]))
+        result.addField(line);
+    }
+    if (isFirst)
+      return std::nullopt;
+    return result;
+  }
+
+private:
+  void addField(std::StringView line)
+  {
+    line = trimmed(line.substr(std::min(line.find(' '), line.size()))); // after the offset
+    usize sizeEnd = std::min(line.find(' '), line.size());
+    std::StringView size = line.substr(0, sizeEnd);
+    line = trimmed(line.substr(sizeEnd));
+    line = trimmed(line.substr(0, std::min(line.find("  ("), line.size())));
+    line = line.substr(0, line.ends_with(']') ? line.rfind('[') : line.size());
+    usize space = line.rfind(' ');
+    if (!line.starts_with("base ") && space != std::StringView::npos)
+      this.fields[std::String(line.substr(space + 1))] = u64(numberOf(size));
+  }
+
+  static bool isDigit(char c) { return c >= '0' && c <= '9'; }
+};

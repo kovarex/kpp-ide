@@ -32,6 +32,7 @@ public:
   App(const Settings& settings, const std::filesystem::path& root)
     : settings(settings), program(root), context(this.program), server(this.program)
   {
+    mouseButtons::watch();
     this.loadFont();
     this.setTheme();
     this.placeViews();
@@ -47,6 +48,7 @@ public:
   std::String run()
   {
     EnableEventWaiting(); // it sleeps until something happens
+    this.server.prepare();
     while (!WindowShouldClose() && this.dropped.empty())
       this.frame();
     this.settings.windowWidth = GetScreenWidth();
@@ -58,7 +60,10 @@ public:
   void frame()
   {
     this.layOut();
+    mouseButtons::take();
     this.takeAnswer();
+    if (this.context.layouts.takeNew() && this.context.view == View::Optimiser)
+      this.rebuild();
     this.handleFocus();
     this.handleDrop();
     this.handleKeys();
@@ -134,8 +139,17 @@ public:
       this.select(this.currentPage().rowOf(position.line));
   }
 
-  void goToName(const CodePosition& position)
+  void goToName(const CodePosition& place)
   {
+    CodePosition position = this.located(place);
+    if (std::Optional<Symbol> symbol = LocalDefinition::find(this.program, this.context.textOf(position.path), position))
+    {
+      if (symbol->declaration->line == position.line && symbol->file->path == position.path)
+        this.showUses(position); // it is the declaration itself
+      else
+        this.openLine(CodePosition{symbol->file->path, symbol->declaration->line, 0, position.name});
+      return;
+    }
     std::Vector<Symbol> named = NameSearch::named(this.program, position.name);
     if (!this.server.isReady())
     {
@@ -152,6 +166,13 @@ public:
   }
 
   void showUses(const CodePosition& position) { this.ask(QuestionKind::References, position); }
+
+  void showView(View view)
+  {
+    this.context.view = view;
+    this.rebuild();
+    this.news = std::toString("The ", view == View::Optimiser ? "optimiser" : "default", " view. Tab goes to the next one.");
+  }
 
   void searchFor(const std::String& text)
   {
@@ -429,7 +450,7 @@ private:
   {
     if (!this.program.refresh())
       return;
-    this.context.forgetTexts();
+    this.context.forget();
     this.server.filesChanged(this.program.getSymbols().empty() ? std::String() : this.program.getSymbols()[0].file->path);
     this.rebuild();
   }
@@ -453,12 +474,12 @@ private:
       if (dynamic_cast<SearchPage*>(&this.currentPage()))
         this.go(-1);
     }
-    if (backspace || alt && IsKeyPressed(KEY_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_SIDE))
+    if (backspace || alt && IsKeyPressed(KEY_LEFT) || mouseButtons::isPressed(MOUSE_BUTTON_SIDE))
     {
       this.search.focused = false;
       this.go(-1);
     }
-    if (alt && IsKeyPressed(KEY_RIGHT) || IsMouseButtonPressed(MOUSE_BUTTON_EXTRA))
+    if (alt && IsKeyPressed(KEY_RIGHT) || mouseButtons::isPressed(MOUSE_BUTTON_EXTRA))
       this.go(1);
     if (control && (IsKeyPressed(KEY_EQUAL) || IsKeyPressed(KEY_KP_ADD)))
       this.changeFontSize(1);
@@ -466,6 +487,8 @@ private:
       this.changeFontSize(-1);
     if (control && IsKeyPressed(KEY_B))
       this.settings.showParent = !this.settings.showParent;
+    if (IsKeyPressed(KEY_TAB))
+      this.showView(this.context.view.next());
     if (IsKeyPressed(KEY_F9))
       if (!dynamic_cast<ThemePage*>(&this.currentPage()))
         this.show(std::makeUnique<ThemePage>(themes::all(), this.settings.theme));
@@ -579,7 +602,7 @@ private:
     bool isControl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     const Action* under = this.actionAt(mouse);
     SetMouseCursor(this.isOnEdge(mouse) ? MOUSE_CURSOR_RESIZE_EW : under ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !this.dragsThumb && !this.dragsEdge)
+    if (mouseButtons::isPressed(MOUSE_BUTTON_LEFT) && !this.dragsThumb && !this.dragsEdge)
     {
       this.search.focused = this.isOnSearch(mouse);
       if (i32 row = this.pageView.rowAt(this.currentPage(), this.font, mouse); row >= 0)
@@ -588,7 +611,7 @@ private:
       if (code || under)
         this.act(Action(code ? *code : *under));
     }
-    else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+    else if (mouseButtons::isPressed(MOUSE_BUTTON_RIGHT))
       if (i32 index = this.pageView.rowAt(this.currentPage(), this.font, mouse); index >= 0)
       {
         this.currentPage().selected = index;
@@ -633,7 +656,7 @@ private:
       this.dragsEdge = false;
       return;
     }
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    if (mouseButtons::isPressed(MOUSE_BUTTON_LEFT))
     {
       this.dragsEdge = this.isOnEdge(mouse);
       this.dragsThumb = !this.dragsEdge && this.pageView.isOnScrollBar(mouse);

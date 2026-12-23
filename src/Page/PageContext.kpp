@@ -6,9 +6,17 @@ class PageContext
 public:
   Program& program;
   i32 columns = 120; // the page's width
+  View view = View::Default;
+  Layouts layouts;
 
-  PageContext(Program& program) : program(program) {}
-  void forgetTexts() { this.texts.clear(); }
+  PageContext(Program& program) : program(program), layouts(program.getRoot()) {}
+
+  // The files changed.
+  void forget()
+  {
+    this.texts.clear();
+    this.layouts.forget();
+  }
 
   const SourceText& textOf(const std::String& path)
   {

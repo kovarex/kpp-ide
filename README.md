@@ -27,6 +27,7 @@ dropped on the window is opened instead.
 | Shift+F12 | the uses of the selected entry |
 | Ctrl+wheel, Ctrl+plus, Ctrl+minus | the text's size |
 | Shift+wheel | move long code sideways |
+| Tab | the next view: default, or optimiser, where data shows its size in memory, as in `TransportLine[128]` |
 | Ctrl+B, F9, F5 | the list beside the page, the themes, read changed files (it also does when its window is chosen) |
 
 It reads the files itself, so a program is there at once and needs little memory. For what only the compiler knows (which of several

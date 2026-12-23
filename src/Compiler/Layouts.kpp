@@ -1,0 +1,96 @@
+// The layouts of the classes looked at. kpp is asked for them on a thread of its own: a class is shown at once, its sizes when
+// they come.
+class Layouts
+{
+  std::filesystem::path root;
+  std::HashMap<std::String, std::Optional<Layout>> known; // by `path:line`; nothing for what has none
+  std::HashSet<std::String> asked;
+  std::Vector<std::String> waiting;
+  ChildProcess process;
+  std::Thread worker;
+  std::Mutex mutex;
+  std::ConditionVariable wake;
+  u32 generation = 0; // of the files on disk
+  bool ends = false;
+  bool isNew = false;
+
+public:
+  Layouts(const std::filesystem::path& root) : root(root) {}
+  Layouts(const Layouts&) = delete;
+
+  ~Layouts()
+  {
+    {
+      std::LockGuard lock(this.mutex);
+      this.ends = true;
+      this.process.end();
+    }
+    this.wake.notify_all();
+    if (this.worker.joinable())
+      this.worker.join();
+  }
+
+  // Of the class declared there; nothing as long as it is not known, and then it is asked for.
+  std::Optional<Layout> find(const std::String& path, u32 line)
+  {
+    std::String key = std::toString(path, ":", line);
+    std::LockGuard lock(this.mutex);
+    if (auto found = this.known.find(key); found != this.known.end())
+      return found->second;
+    if (this.asked.insert(key).second)
+    {
+      this.waiting.push_back(key);
+      if (!this.worker.joinable())
+        this.worker = std::Thread([&this] { this.work(); });
+      this.wake.notify_all();
+    }
+    return std::nullopt;
+  }
+
+  // Whether some came since the last time.
+  bool takeNew()
+  {
+    std::LockGuard lock(this.mutex);
+    return std::exchange(this.isNew, false);
+  }
+
+  void forget()
+  {
+    std::LockGuard lock(this.mutex);
+    ++this.generation;
+    this.known.clear();
+    this.asked.clear();
+    this.waiting.clear();
+  }
+
+private:
+  void work()
+  {
+    std::UniqueLock lock(this.mutex);
+    while (true)
+    {
+      while (!this.ends && this.waiting.empty())
+        this.wake.wait(lock);
+      if (this.ends)
+        return;
+      std::String key = std::move(this.waiting.back()); // the one looked at last
+      this.waiting.pop_back();
+      u32 generation = this.generation;
+      std::String text;
+      this.process.stop();
+      if (this.process.start({platform::compiler(), "query", "layout", key}, this.root))
+      {
+        lock.unlock();
+        char buffer[4096];
+        while (usize count = this.process.read(buffer, sizeof(buffer)))
+          text.append(buffer, count);
+        lock.lock();
+      }
+      if (generation != this.generation)
+        continue;
+      this.known[key] = Layout::parse(text);
+      this.isNew = true;
+      glfwPostEmptyEvent();
+    }
+  }
+};

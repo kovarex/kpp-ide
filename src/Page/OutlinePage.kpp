@@ -48,7 +48,10 @@ protected:
         place.line = declaration->line;
 
     const std::Vector<Declaration>& declarations = type ? type->children : file->declarations;
-    this.addHead(context, *file, type);
+    std::Optional<Layout> layout;
+    if (context.view == View::Optimiser && type && type->kind.isType())
+      layout = context.layouts.find(file->path, type->line);
+    this.addHead(context, *file, type, layout ? std::toString("[", layout->size, "]") : std::String());
     if (this.showCode)
     {
       this.addEmpty();
@@ -57,6 +60,7 @@ protected:
     }
     DeclarationRows list(this.rows, context);
     list.open = &this.open;
+    list.layout = std::move(layout);
     list.add(declarations, file->path, this.place.name);
     bool ofClass = type && type->kind.isType();
     if (!ofClass)
@@ -69,7 +73,7 @@ protected:
   }
 
 private:
-  void addHead(PageContext& context, const SourceFile& file, const Declaration* type)
+  void addHead(PageContext& context, const SourceFile& file, const Declaration* type, const std::String& size)
   {
     Row& title = this.addRow(RowKind::Title);
     title.source = CodePosition{file.path, type ? type->line : 1};
@@ -78,7 +82,7 @@ private:
     if (type)
     {
       std::StringView kind = type->type.empty() ? DeclarationRows::kindName(type->kind) : std::StringView(type->type);
-      std::String head = std::toString(kind, " ", this.place.name, type->nameAndRest().substr(type->name.size()));
+      std::String head = std::toString(kind, " ", this.place.name, size, type->nameAndRest().substr(type->name.size()));
       CodeRows::putText(title, DeclarationRows::MARGIN, room, head, context.program, title.source);
     }
     else

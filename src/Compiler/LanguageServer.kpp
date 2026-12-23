@@ -13,6 +13,7 @@ class LanguageServer
   i32 lastID = 0;
   std::Optional<Answer> question; // the last one asked, while it waits
   i32 questionID = 0;
+  i32 preparationID = 0;
 
   static constexpr i32 INITIALIZE_ID = 1;
 
@@ -40,6 +41,14 @@ public:
       this.start();
     else if (this.initialized)
       this.sendQuestion();
+  }
+
+  // It reads the program now, so that the first question need not wait for that.
+  void prepare()
+  {
+    std::ErrorCode error;
+    if (!this.started && std::filesystem::exists(this.program.getRoot() / "build.kpp", error))
+      this.start();
   }
 
   void forgetQuestion() { this.question.reset(); }
@@ -152,8 +161,12 @@ private:
       this.notify("initialized", json::JsonValue::object());
       if (this.question)
         this.sendQuestion();
+      else if (!this.program.getSymbols().empty())
+        this.preparationID = this.sendPosition("textDocument/definition", This::anyPosition(this.program));
       return std::nullopt;
     }
+    if (id->asInteger() == this.preparationID)
+      this.answered = true;
     if (!this.question || id->asInteger() != this.questionID)
       return std::nullopt;
     this.answered = true;
@@ -180,25 +193,33 @@ private:
                                   u32(start["character"].asInteger()), name});
   }
 
+  static CodePosition anyPosition(const Program& program)
+  {
+    const Symbol& symbol = program.getSymbols()[0];
+    return CodePosition{symbol.file->path, symbol.declaration->line};
+  }
+
   void sendQuestion()
   {
+    bool isDefinition = this.question->kind == QuestionKind::Definition;
+    const char* method = isDefinition ? "textDocument/definition" : "textDocument/references";
+    this.questionID = this.sendPosition(method, this.question->about);
+  }
+
+  // The question's id.
+  i32 sendPosition(const char* method, const CodePosition& about)
+  {
     json::JsonValue position;
-    position.set("line", i64(this.question->about.line) - 1);
-    position.set("character", i64(this.question->about.column));
+    position.set("line", i64(about.line) - 1);
+    position.set("character", i64(about.column));
+    json::JsonValue context;
+    context.set("includeDeclaration", false); // (only references look at it)
     json::JsonValue parameters;
-    parameters.set("textDocument", this.document(this.question->about.path));
+    parameters.set("textDocument", this.document(about.path));
     parameters.set("position", position);
-    this.questionID = ++this.lastID;
-    switch (this.question->kind)
-    {
-      case QuestionKind::Definition:
-        this.send(this.questionID, "textDocument/definition", parameters);
-      case QuestionKind::References:
-        json::JsonValue context;
-        context.set("includeDeclaration", false);
-        parameters.set("context", context);
-        this.send(this.questionID, "textDocument/references", parameters);
-    }
+    parameters.set("context", context);
+    this.send(++this.lastID, method, parameters);
+    return this.lastID;
   }
 
   json::JsonValue document(const std::String& path) const

@@ -1,0 +1,7 @@
+// What pages say about things. Tab goes to the next one.
+enum class View : u8
+{
+  { Default, Optimiser } // Optimiser: how large things are in memory
+
+  View next() const { return View((u8(this) + 1) % u8(View::count)); }
+};

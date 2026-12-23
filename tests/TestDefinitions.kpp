@@ -1,0 +1,67 @@
+suite Definitions
+{
+  class CodeFixture
+  {
+  public:
+    Program program = Program(exampleFolder());
+    PageContext context = PageContext(this.program);
+
+    // The line where the first such name in the line is declared; 0 when only the compiler knows.
+    u32 lineOf(const std::String& path, u32 line, const std::String& name)
+    {
+      const SourceText& source = this.context.textOf(path);
+      u32 column = u32(source.line(line).find(name));
+      std::Optional<Symbol> symbol = LocalDefinition::find(this.program, source, CodePosition{path, line, column, name});
+      return symbol ? symbol->declaration->line : 0;
+    }
+  };
+
+  test TypeIsNotItsConstructor : CodeFixture
+  {
+    check(this.lineOf("src/Main.kpp", 3, "Belt") == 3);
+  }
+
+  test MemberAfterThis : CodeFixture
+  {
+    check(this.lineOf("src/Belt/Belt.kpp", 20, "isFull") == 13);
+    check(this.lineOf("src/Belt/Belt.kpp", 18, "items") == 5);
+  }
+
+  test OwnConstant : CodeFixture
+  {
+    check(this.lineOf("src/Belt/Belt.kpp", 13, "CAPACITY") == 9);
+  }
+
+  test MemberOfAVariableIsForTheCompiler : CodeFixture
+  {
+    check(this.lineOf("src/Main.kpp", 5, "update") == 0);
+  }
+
+  test LayoutIsRead
+  {
+    std::Optional<Layout> layout = Layout::parse("class Belt  src/Belt/Belt.kpp:3: size 48, alignment 8\n  offset  size\n"
+                                                 "       0    16  base Entity  (its vtable pointer first)\n"
+                                                 "      16    24  std::Vector<i32> items\n"
+                                                 "      40     4  i32 speed  (then 4 bytes of padding)\n");
+    require(layout.has_value());
+    check(layout->size == 48);
+    check(layout->fields.size() == 2);
+    check(layout->fields["items"] == 24);
+    check(!Layout::parse("nothing is named nothing in the program\n"));
+  }
+
+  test OptimiserShowsSizes : CodeFixture
+  {
+    this.context.view = View::Optimiser;
+    OutlinePage page(Place{"src/Belt/Belt.kpp", "Belt"});
+    page.rebuild(this.context);
+    check(has(textOf(page), "std::Vector<i32>  items"));
+    for (i32 i = 0; i < 600 && !this.context.layouts.takeNew(); ++i)
+      std::thisThread::sleepFor(std::Milliseconds(50));
+    page.rebuild(this.context);
+    std::String text = textOf(page);
+    check(has(text, "class Belt[48] final"), text);
+    check(has(text, "std::Vector<i32>[24]  items"), text);
+    check(has(text, "i32                   speed = 3"), text);
+  }
+}

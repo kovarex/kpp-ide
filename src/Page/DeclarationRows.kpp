@@ -32,6 +32,7 @@ public:
 
   bool byName = false;                   // instead of the order in the file
   bool showPlaces = false;               // the file of each, for declarations of several files
+  std::Optional<Layout> layout;          // of the class whose data they are, to show their sizes
   std::Vector<Place>* open = nullptr;    // those whose code is shown
 
   DeclarationRows(std::Vector<Row>& rows, PageContext& context) : rows(rows), context(context) {}
@@ -243,7 +244,7 @@ private:
     i32 nameWidth = 0;
     for (const Item& item : data)
     {
-      typeWidth = std::max(typeWidth, utf8::length(This::typeOf(*item.declaration)));
+      typeWidth = std::max(typeWidth, utf8::length(this.typeOf(*item.declaration)));
       nameWidth = std::max(nameWidth, utf8::length(item.declaration->nameAndRest()));
     }
     typeWidth = std::min(typeWidth, 44);
@@ -257,7 +258,7 @@ private:
       i32 column = This::MARGIN;
       if (typeWidth > 0)
       {
-        CodeRows::putText(row, column, typeWidth, This::typeOf(declaration), this.context.program, row.source);
+        CodeRows::putText(row, column, typeWidth, this.typeOf(declaration), this.context.program, row.source);
         column += typeWidth + 2;
       }
       i32 end = CodeRows::putText(row, column, nameWidth, declaration.nameAndRest(), this.context.program, row.source);
@@ -301,11 +302,25 @@ private:
     return Action::GoToName(CodePosition{item.path, declaration.line, CodePosition::NOT_KNOWN, type});
   }
 
-  static std::String typeOf(const Declaration& declaration)
+  std::String typeOf(const Declaration& declaration) const
   {
     if (declaration.kind == DeclarationKind::Alias || declaration.kind == DeclarationKind::Enumerator)
       return "";
-    return declaration.type;
+    if (!this.layout || !This::hasOwnSize(declaration.type))
+      return declaration.type;
+    auto size = this.layout->fields.find(declaration.name);
+    return size == this.layout->fields.end() ? declaration.type : std::toString(declaration.type, "[", size->second, "]");
+  }
+
+  // Not for numbers, pointers and references: everyone knows theirs.
+  static bool hasOwnSize(const std::String& type)
+  {
+    SourceText source = SourceText::of(type);
+    if (source.tokens.empty())
+      return false;
+    const Token& last = source.tokens.back();
+    std::StringView word = std::StringView(type).substr(last.offset, last.length);
+    return word != "*" && word != "&" && !isBuiltInType(word);
   }
 
   void addFunctionsOf(std::StringView title, bool (*wanted)(const Declaration&))

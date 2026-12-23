@@ -1,0 +1,158 @@
+// The declaration a name in code means, where that can be told without the compiler: a type, a member after `this.`, a name after
+// `Type::`. Nothing when several could be meant.
+class LocalDefinition
+{
+  const Program& program;
+  const SourceText& source;
+  const CodePosition& position;
+  std::Vector<Symbol> named;
+  std::Vector<const Declaration*> around;
+  usize token = 0; // the name's
+
+  static constexpr i32 MOST_BASES = 20;
+
+public:
+  static std::Optional<Symbol> find(Program& program, const SourceText& source, const CodePosition& position)
+  {
+    LocalDefinition definition(program, source, position);
+    return definition.find(program);
+  }
+
+private:
+  LocalDefinition(const Program& program, const SourceText& source, const CodePosition& position)
+    : program(program), source(source), position(position), named(NameSearch::named(program, position.name)) {}
+
+  std::Optional<Symbol> find(Program& program)
+  {
+    if (this.named.empty() || this.position.line == 0 || this.position.line > this.source.lineStarts.size())
+      return std::nullopt;
+    u32 start = this.source.lineStarts[this.position.line - 1] + this.position.column; // (units and bytes differ only after
+    const std::Vector<Token>& tokens = this.source.tokens;                              // characters that are not in code)
+    this.token = usize(std::partitionPoint(tokens.begin(), tokens.end(), [start](const Token& t) { return t.offset < start; }) -
+                       tokens.begin());
+    if (this.token >= tokens.size() || this.wordAt(this.token) != std::StringView(this.position.name))
+      return std::nullopt;
+    if (const SourceFile* file = program.file(this.position.path))
+      this.around = DeclarationFinder::around(*file, this.position.line);
+
+    if (this.isBefore("::"))
+      return this.ofOwner(this.qualifier());
+    if (this.isBefore("."))
+      return this.token >= 2 && this.wordAt(this.token - 2) == "this" ? this.ofClass(this.classAround()) : std::nullopt;
+    if (this.isBefore("->"))
+      return std::nullopt;
+    return this.ofTypes();
+  }
+
+  std::StringView wordAt(usize index) const
+  {
+    return std::StringView(this.source.text).substr(this.source.tokens[index].offset, this.source.tokens[index].length);
+  }
+
+  bool isBefore(std::StringView sign) const
+  {
+    u32 offset = this.source.tokens[this.token].offset;
+    return offset >= sign.size() && std::StringView(this.source.text).substr(offset - sign.size(), sign.size()) == sign;
+  }
+
+  // The word before `::`; empty when it is none, as after `Vector<i32>::`.
+  std::String qualifier() const
+  {
+    u32 end = this.source.tokens[this.token].offset - 2;
+    for (usize i = this.token; i > 0; --i)
+    {
+      const Token& before = this.source.tokens[i - 1];
+      if (before.offset + before.length == end && before.kind == TokenKind::Word)
+        return std::String(this.wordAt(i - 1));
+      if (before.offset + before.length < end)
+        break;
+    }
+    return "";
+  }
+
+  const Declaration* classAround() const
+  {
+    const Declaration* result = nullptr;
+    for (const Declaration* declaration : this.around)
+      if (declaration->kind.isType())
+        result = declaration;
+    return result;
+  }
+
+  std::Optional<Symbol> ofOwner(const std::String& owner) const
+  {
+    if (owner == "This")
+      return this.ofClass(this.classAround());
+    std::Vector<Symbol> found;
+    for (const Symbol& symbol : this.named)
+      if (symbol.owner && symbol.owner->name == owner)
+        found.push_back(symbol);
+    return This::only(found);
+  }
+
+  // The class's own member, else its bases'.
+  std::Optional<Symbol> ofClass(const Declaration* type) const
+  {
+    std::Vector<const Declaration*> types;
+    if (type)
+      types.push_back(type);
+    for (usize i = 0; i < types.size() && i < This::MOST_BASES; ++i)
+    {
+      std::Vector<Symbol> found;
+      for (const Symbol& symbol : this.named)
+        if (symbol.owner == types[i])
+          found.push_back(symbol);
+      if (!found.empty())
+        return This::only(found);
+      if (!this.addBases(types, *types[i]))
+        return std::nullopt;
+    }
+    return std::nullopt;
+  }
+
+  // False when a base is not known for certain.
+  bool addBases(std::Vector<const Declaration*>& types, const Declaration& type) const
+  {
+    SourceText head = SourceText::of(type.rest);
+    for (const Token& token : head.tokens)
+    {
+      std::String word = head.text.substr(token.offset, token.length);
+      if (token.kind != TokenKind::Word || !this.program.hasType(word))
+        continue;
+      std::Vector<Symbol> bases = This::typesOf(NameSearch::named(this.program, word));
+      if (bases.size() != 1)
+        return false;
+      types.push_back(bases[0].declaration);
+    }
+    return true;
+  }
+
+  // A type's name also names its constructors: the type is meant.
+  std::Optional<Symbol> ofTypes() const
+  {
+    std::Vector<Symbol> types = This::typesOf(this.named);
+    if (types.size() < 2)
+      return This::only(types);
+    for (usize i = this.around.size(); i > 0; --i) // the one of a class around the code
+      for (const Symbol& symbol : types)
+        if (symbol.owner == this.around[i - 1])
+          return symbol;
+    return std::nullopt;
+  }
+
+  static std::Vector<Symbol> typesOf(std::Vector<Symbol> symbols)
+  {
+    std::eraseIf(symbols, [](const Symbol& symbol)
+    {
+      return !symbol.declaration->kind.isType() && symbol.declaration->kind != DeclarationKind::Alias;
+    });
+    return symbols;
+  }
+
+  static std::Optional<Symbol> only(const std::Vector<Symbol>& symbols)
+  {
+    if (symbols.size() != 1)
+      return std::nullopt;
+    return symbols[0];
+  }
+};
