@@ -72,7 +72,18 @@ jobs:
           kpp --no-server release kpp-ide
           strip build/release/kpp-ide
       - name: Test
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" kpp --no-server --test kpp-ide-tests release -- --jobs 1
+        timeout-minutes: 5
+        run: |
+          sudo apt-get install -y gdb > /dev/null
+          xvfb-run -a -s "-screen 0 1920x1080x24" kpp --no-server --test kpp-ide-tests release -- --jobs 1 &
+          tests=$!
+          for i in $(seq 90); do kill -0 $tests 2> /dev/null || break; sleep 1; done
+          if kill -0 $tests 2> /dev/null; then # they take seconds: where do they hang?
+            ps -eo pid,ppid,stat,args | grep -i kpp
+            for pid in $(pgrep -f src-tests); do sudo gdb -p $pid -batch -ex "thread apply all bt 25" 2>&1 | tail -n 120; done
+            exit 1
+          fi
+          wait $tests
       - name: Screenshot, in the colors of omarchy's theme and at its scale
         run: |
           mkdir -p ~/.local/state/omarchy/current/theme
@@ -112,7 +123,7 @@ jobs:
           Xvfb :9 -screen 0 1920x1080x24 &
           export DISPLAY=:9
           ./run.sh . --open RowView --size 1300x800 --screenshot arch.png
-          kpp --test kpp-ide-tests release -- --jobs 1
+          timeout 120 kpp --test kpp-ide-tests release -- --jobs 1
       - uses: actions/upload-artifact@v4
         with:
           name: arch
