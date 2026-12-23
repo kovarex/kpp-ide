@@ -22,11 +22,11 @@ struct RowView
            point.y < f32(this.y + this.height);
   }
 
-  // -1 below the last one.
+  // -1 below the last one, and on the scroll bar.
   i32 rowAt(const Page& page, const MonoFont& font, Vector2 point) const
   {
     i32 row = page.scroll + (i32(point.y) - this.y) / font.getHeight();
-    return this.contains(point) && row < i32(page.rows.size()) ? row : -1;
+    return this.contains(point) && !this.isOnScrollBar(page, font, point) && row < i32(page.rows.size()) ? row : -1;
   }
 
   const Span* spanAt(const Row& row, i32 shift, const MonoFont& font, Vector2 point) const
@@ -103,9 +103,18 @@ struct RowView
     return {i32(i64(this.height - size) * page.scroll / (rows - visible)), size};
   }
 
-  bool isOnScrollBar(Vector2 point) const
+  bool isOnScrollBar(const Page& page, const MonoFont& font, Vector2 point) const
   {
-    return this.contains(point) && point.x >= f32(this.x + this.width - This::SCROLL_BAR);
+    return this.contains(point) && point.x >= f32(this.x + this.width - This::SCROLL_BAR) && this.thumb(page, font).second > 0;
+  }
+
+  // Scrolls so that the thumb's top is there, from the view's top.
+  void moveThumb(Page& page, const MonoFont& font, i32 top) const
+  {
+    i32 room = std::max(1, this.height - this.thumb(page, font).second);
+    i64 hidden = i64(page.rows.size()) - this.visibleRows(font);
+    page.scroll = i32((i64(std::clamp(top, 0, room)) * hidden + room / 2) / room);
+    this.clampScroll(page, font);
   }
 
   void drawScrollBar(const Page& page, const MonoFont& font, const Theme& theme) const

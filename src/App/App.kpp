@@ -19,7 +19,8 @@ class App
   i32 parentColumns = 0; // its width when it was made
   std::String news;
   bool hasFocus = true;
-  bool dragsThumb = false;
+  const RowView* draggedBar = nullptr; // the view whose scroll bar is held
+  i32 grabbedAt = 0;                   // how far below its thumb's top
   bool dragsEdge = false;
   const Page* askedFrom = nullptr; // the page the waiting question came from
   std::String dropped;             // a folder dropped on the window, to open instead
@@ -338,7 +339,39 @@ public:
       this.rebuild();
   }
 
+  // Beside the thumb, the thumb comes to the mouse.
+  void grabScrollBar(Vector2 mouse)
+  {
+    this.draggedBar = nullptr;
+    for (const RowView* view : {&this.parentView, &this.pageView})
+      if (view->isOnScrollBar(this.pageOf(*view), this.font, mouse))
+      {
+        auto [top, size] = view->thumb(this.pageOf(*view), this.font);
+        i32 below = i32(mouse.y) - view->y - top;
+        this.draggedBar = view;
+        this.grabbedAt = below >= 0 && below < size ? below : size / 2;
+      }
+  }
+
+  void dragScrollBar(Vector2 mouse)
+  {
+    if (!this.draggedBar)
+      return;
+    this.tooltip.dismiss();
+    this.draggedBar->moveThumb(this.pageOf(*this.draggedBar), this.font, i32(mouse.y) - this.draggedBar->y - this.grabbedAt);
+  }
+
+  const RowView& getParentView() const { return this.parentView; }
+  const Page& getParent() const { return this.parent; }
+
 private:
+  Page& pageOf(const RowView& view)
+  {
+    if (&view == &this.parentView)
+      return this.parent;
+    return this.currentPage();
+  }
+
   void placeViews()
   {
     i32 width = GetScreenWidth();
@@ -694,7 +727,7 @@ private:
     bool isControl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     const Action* under = this.actionAt(mouse);
     SetMouseCursor(this.isOnEdge(mouse) ? MOUSE_CURSOR_RESIZE_EW : under ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
-    if (mouseButtons::isPressed(MOUSE_BUTTON_LEFT) && !this.dragsThumb && !this.dragsEdge)
+    if (mouseButtons::isPressed(MOUSE_BUTTON_LEFT) && !this.draggedBar && !this.dragsEdge)
     {
       this.search.focused = this.isOnSearch(mouse);
       if (i32 row = this.pageView.rowAt(this.currentPage(), this.font, mouse); row >= 0)
@@ -721,7 +754,7 @@ private:
   {
     Vector2 mouse = GetMousePosition();
     Vector2 moved = GetMouseDelta();
-    bool isAway = !IsCursorOnScreen() || this.dragsThumb || this.dragsEdge;
+    bool isAway = !IsCursorOnScreen() || this.draggedBar || this.dragsEdge;
     const Action* under = isAway || this.file.options.tooltip == TooltipContent::Nothing ? nullptr : this.contentAt(mouse);
     if (this.tooltip.isTimeFor(under, moved.x != 0.0f || moved.y != 0.0f, this.file.options.tooltipDelay))
       this.showTooltip(mouse);
@@ -773,33 +806,27 @@ private:
 
   bool isOnEdge(Vector2 mouse) const
   {
-    return this.state.showParent && mouse.y >= f32(this.parentView.y) && std::abs(mouse.x - f32(this.pageView.x)) < 4.0f;
+    return this.state.showParent && mouse.y >= f32(this.parentView.y) && mouse.x >= f32(this.pageView.x) - 1.0f &&
+           mouse.x < f32(this.pageView.x + RowView::PADDING); // (left of it is the list's scroll bar)
   }
 
   void handleDrags(Vector2 mouse)
   {
     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT))
     {
-      this.dragsThumb = false;
+      this.draggedBar = nullptr;
       this.dragsEdge = false;
       return;
     }
     if (mouseButtons::isPressed(MOUSE_BUTTON_LEFT))
     {
       this.dragsEdge = this.isOnEdge(mouse);
-      this.dragsThumb = !this.dragsEdge && this.pageView.isOnScrollBar(mouse);
+      if (!this.dragsEdge)
+        this.grabScrollBar(mouse);
     }
     if (this.dragsEdge)
       this.state.parentColumns = std::clamp(i32(mouse.x) / this.font.getWidth(), 10, 100);
-    if (this.dragsThumb)
-    {
-      Page& page = this.currentPage();
-      i32 size = this.pageView.thumb(page, this.font).second;
-      i32 room = std::max(1, this.pageView.height - size);
-      i64 hidden = i64(page.rows.size()) - this.pageView.visibleRows(this.font);
-      page.scroll = i32(i64(i32(mouse.y) - this.pageView.y - size / 2) * hidden / room);
-      this.pageView.clampScroll(page, this.font);
-    }
+    this.dragScrollBar(mouse);
   }
 
   // What a click with Ctrl there does.

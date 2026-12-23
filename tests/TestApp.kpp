@@ -132,6 +132,25 @@ suite Window
     check(has(page.rows[page.selected].str(), "update"));
   }
 
+  test ListOnTheLeftScrollsWithItsBar : AppFixture
+  {
+    SetWindowSize(1300, 150);
+    this.app->layOut();
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt"}));
+    const RowView& view = this.app->getParentView();
+    const Page& list = this.app->getParent();
+    i32 pageScroll = this.app->currentPage().scroll;
+    f32 x = f32(view.x + view.width - 3);
+    Vector2 top{x, f32(view.y + 2)};
+    this.app->dragScrollBar(top); // nothing is held
+    this.app->grabScrollBar(top);
+    this.app->dragScrollBar(Vector2{x, f32(view.y + view.height + 50)});
+    check(list.scroll > 0, list.scroll);
+    check(this.app->currentPage().scroll == pageScroll);
+    this.app->dragScrollBar(Vector2{x, 0.0f});
+    check(list.scroll == 0, list.scroll);
+  }
+
   test AddressHasTheWholeWay : AppFixture
   {
     const auto address = [&this]
