@@ -15,6 +15,8 @@ suite Pages
     check(!has(text, "4 files"));
     check(has(page.rows[0].str(), "order: file  largest first  name"));
     check(has(text, "Belt"));
+    check(has(text, "     34                  1  Belt    "));
+    check(has(text, "      9                  2  Entity  "));
     check(has(text, "Moves items along the ground."));
     check(has(text, "i32 main()"));
   }
@@ -31,6 +33,13 @@ suite Pages
     check(has(text, "Public methods 4"));
     check(has(text, "virtual void update() override  Moves every item on."));
     check(!has(text, "for (i32& item"));
+  }
+
+  test TypeShowsHowMuchIsInIt : PageFixture
+  {
+    PackagePage page("src/Belt");
+    page.rebuild(this.context);
+    check(has(textOf(page), "     32                  8  Belt "), textOf(page));
   }
 
   test EveryEntryIsOneRow : PageFixture

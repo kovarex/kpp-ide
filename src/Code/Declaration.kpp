@@ -22,15 +22,6 @@ struct Declaration
 
   u32 lineCount() const { return this.lastLine - this.firstLine + 1; }
 
-  u32 count(bool functions) const
-  {
-    u32 result = 0;
-    for (const Declaration& child : this.children)
-      if (functions ? child.kind.isFunction() : child.kind.isData())
-        ++result;
-    return result;
-  }
-
   // The innermost declaration that holds a line, or this one.
   const Declaration& at(u32 wanted) const
   {

@@ -8,6 +8,6 @@ struct Package
   std::Vector<Package^> packages;
   std::Vector<SourceFile*> files;
   std::String largest; // the names of its largest types, the packages in it left out
-  u32 allFiles = 0; // with the packages in it
-  u32 allLines = 0;
+  u32 types = 0;    // directly in it, and test suites
+  u32 allLines = 0; // with the packages in it
 };

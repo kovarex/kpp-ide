@@ -61,11 +61,8 @@ private:
     if (package.packages.empty())
       return;
 
-    this.addEmpty();
-    Row& heading = this.addRow(RowKind::Heading);
-    i32 end = heading.put(DeclarationRows::TEXT_COLUMN, 30, "Packages", Ink::Title);
-    heading.put(end + 1, 10, std::toString(package.packages.size()), Ink::Dim);
-    heading.putRight(0, DeclarationRows::LINES_WIDTH, "lines", Ink::Dim);
+    Row& heading = DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), DeclarationRows::NAME_COLUMN);
+    DeclarationRows::putSizeHeads(heading);
     std::Vector<const Package*> sorted;
     i32 nameWidth = 12;
     u32 largest = 1;
@@ -79,20 +76,17 @@ private:
     {
       return this.order == SortOrder::Largest ? a->allLines > b->allLines : isBeforeByName(a->name, b->name);
     });
-    i32 filesColumn = DeclarationRows::TEXT_COLUMN + nameWidth + 2;
-    heading.putRight(filesColumn, 8, "files", Ink::Dim);
-    heading.put(filesColumn + 11, 60, "what it is, or its largest types", Ink::Dim);
+    i32 textColumn = DeclarationRows::NAME_COLUMN + nameWidth + 2;
+    heading.put(textColumn, 60, "what it is, or its largest types", Ink::Dim);
     for (const Package* inner : sorted)
     {
       Row& row = this.addRow();
       row.action = Action::OpenPackage(inner->path);
-      row.putRight(0, DeclarationRows::LINES_WIDTH, withThousands(inner->allLines), Ink::Text);
-      row.barColumn = DeclarationRows::BAR_COLUMN;
-      row.bar = f32(inner->allLines) / f32(largest);
-      row.put(DeclarationRows::TEXT_COLUMN, nameWidth, inner->name, Ink::Link);
-      row.putRight(filesColumn, 8, withThousands(inner->allFiles), Ink::Text);
-      i32 room = context.columns - filesColumn - 11 - DeclarationRows::MARGIN;
-      row.put(filesColumn + 11, room, inner->description.empty() ? inner->largest : inner->description,
+      DeclarationRows::putSize(row, inner->allLines, largest);
+      DeclarationRows::putInside(row, u32(inner->packages.size()) + inner->types);
+      row.put(DeclarationRows::NAME_COLUMN, nameWidth, inner->name, Ink::Link);
+      i32 room = context.columns - textColumn - DeclarationRows::MARGIN;
+      row.put(textColumn, room, inner->description.empty() ? inner->largest : inner->description,
               inner->description.empty() ? Ink::Dim : Ink::Comment);
     }
   }

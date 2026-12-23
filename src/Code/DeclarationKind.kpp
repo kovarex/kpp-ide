@@ -4,6 +4,5 @@ enum class DeclarationKind : u8
 
   bool isType() const { return this == Class || this == Struct || this == Union || this == Enum || this == Flags; }
   bool isScope() const { return this.isType() || this == Namespace || this == Suite; }
-  bool isData() const { return this == Variable || this == Enumerator; }
   bool isFunction() const { return this == Function || this == Test; }
 };

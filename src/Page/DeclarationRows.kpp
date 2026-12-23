@@ -22,6 +22,8 @@ public:
   static constexpr i32 LINES_WIDTH = 7;
   static constexpr i32 BAR_COLUMN = This::LINES_WIDTH + 1;
   static constexpr i32 TEXT_COLUMN = This::BAR_COLUMN + Row::BAR_WIDTH + 2;
+  static constexpr i32 INSIDE_WIDTH = 6;
+  static constexpr i32 NAME_COLUMN = This::TEXT_COLUMN + This::INSIDE_WIDTH + 2; // after both numbers of a package or type
   static constexpr i32 MARGIN = 2;
   static constexpr u32 FULL_BAR_FUNCTION = 100;
   static constexpr u32 FULL_BAR_TYPE = 1000;
@@ -46,38 +48,28 @@ public:
     }
   }
 
-  usize count(bool (*wanted)(const Declaration&)) const
-  {
-    return std::countIf(this.items.begin(), this.items.end(), [wanted](const Item& item) { return wanted(*item.declaration); });
-  }
-
   void addTypes()
   {
     std::Vector<Item> types = this.chosen([](const Declaration& d) { return d.kind.isScope(); });
     if (types.empty())
       return;
-    Row& heading = this.heading("Types", types.size());
-    heading.putRight(0, This::LINES_WIDTH, "lines", Ink::Dim);
+    Row& heading = This::addHeading(this.rows, "Types", types.size(), This::NAME_COLUMN);
+    This::putSizeHeads(heading);
     i32 nameWidth = 12;
     for (const Item& item : types)
       nameWidth = std::max(nameWidth, utf8::length(this.shownName(item)));
     nameWidth = std::min(nameWidth, 44);
-    i32 kindColumn = This::TEXT_COLUMN + nameWidth + 2;
+    i32 kindColumn = This::NAME_COLUMN + nameWidth + 2;
     heading.put(kindColumn, 8, "kind", Ink::Dim);
-    heading.putRight(kindColumn + 8, 6, "data", Ink::Dim);
-    heading.putRight(kindColumn + 14, 9, "methods", Ink::Dim);
     for (const Item& item : types)
     {
       const Declaration& type = *item.declaration;
       Row& row = this.entry(item, Action::OpenPlace(this.placeOf(item)));
-      this.putSize(row, type.lineCount(), This::FULL_BAR_TYPE);
-      row.put(This::TEXT_COLUMN, nameWidth, this.shownName(item), Ink::Type);
+      This::putSize(row, type.lineCount(), This::FULL_BAR_TYPE);
+      This::putInside(row, u32(type.children.size()));
+      row.put(This::NAME_COLUMN, nameWidth, this.shownName(item), Ink::Type);
       row.put(kindColumn, 8, This::kindName(type.kind), Ink::Keyword);
-      if (u32 data = type.count(false))
-        row.putRight(kindColumn + 8, 6, std::toString(data), Ink::Text);
-      if (u32 functions = type.count(true))
-        row.putRight(kindColumn + 14, 9, std::toString(functions), Ink::Text);
-      this.putComment(row, kindColumn + 25, type);
+      this.putComment(row, kindColumn + 9, type);
     }
   }
 
@@ -108,6 +100,37 @@ public:
                         [](const Declaration& d) { return isOf(d, DeclarationKind::Function, Access::Protected); });
     this.addFunctionsOf("Private methods",
                         [](const Declaration& d) { return isOf(d, DeclarationKind::Function, Access::Private); });
+  }
+
+  static Row& addHeading(std::Vector<Row>& rows, std::StringView text, usize count, i32 column)
+  {
+    if (!rows.empty() && rows.back().kind != RowKind::Empty)
+      rows.push_back(Row{RowKind::Empty});
+    rows.push_back(Row{RowKind::Heading});
+    Row& row = rows.back();
+    i32 end = row.put(column, 30, text, Ink::Title);
+    row.put(end + 1, 10, std::toString(count), Ink::Dim);
+    return row;
+  }
+
+  static void putSizeHeads(Row& heading)
+  {
+    heading.putRight(0, This::LINES_WIDTH, "lines", Ink::Dim);
+    heading.putRight(This::TEXT_COLUMN, This::INSIDE_WIDTH, "inside", Ink::Dim);
+  }
+
+  // How long it is: a number and a bar.
+  static void putSize(Row& row, u32 lines, u32 full)
+  {
+    row.putRight(0, This::LINES_WIDTH, withThousands(lines), Ink::Text);
+    row.barColumn = This::BAR_COLUMN;
+    row.bar = std::min(1.0f, f32(lines) / f32(full));
+  }
+
+  // How many things are directly in it: a package's packages and types, a type's data, methods and types.
+  static void putInside(Row& row, u32 count)
+  {
+    row.putRight(This::TEXT_COLUMN, This::INSIDE_WIDTH, withThousands(count), Ink::Text);
   }
 
   static std::StringView kindName(DeclarationKind kind)
@@ -144,13 +167,7 @@ public:
 private:
   Row& heading(std::StringView text, usize count, i32 column = This::TEXT_COLUMN)
   {
-    if (!this.rows.empty() && this.rows.back().kind != RowKind::Empty)
-      this.rows.push_back(Row{RowKind::Empty});
-    this.rows.push_back(Row{RowKind::Heading});
-    Row& row = this.rows.back();
-    i32 end = row.put(column, 30, text, Ink::Title);
-    row.put(end + 1, 10, std::toString(count), Ink::Dim);
-    return row;
+    return This::addHeading(this.rows, text, count, column);
   }
 
   Row& entry(const Item& item, Action action)
@@ -187,13 +204,6 @@ private:
       std::stableSort(result.begin(), result.end(),
                       [](const Item& a, const Item& b) { return a.declaration->lineCount() > b.declaration->lineCount(); });
     return result;
-  }
-
-  static void putSize(Row& row, u32 lines, u32 full)
-  {
-    row.putRight(0, This::LINES_WIDTH, withThousands(lines), Ink::Text);
-    row.barColumn = This::BAR_COLUMN;
-    row.bar = std::min(1.0f, f32(lines) / f32(full));
   }
 
   void putComment(Row& row, i32 column, const Declaration& declaration)

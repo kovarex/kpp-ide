@@ -6,8 +6,8 @@ packages, the classes in them, the data and methods of a class, and a method's c
 `kpp-ide [FOLDER]` opens the program in the folder; without one, the program the current folder is in, or the one opened last. A folder dropped on the window is opened
 instead.
 
-- **A package** lists the packages in it and its types with their size in lines, how much data and how many methods they have, and
-  the comment above them. A `README.md` in a package's folder gives its description.
+- **A package** lists the packages in it and its types, each with two numbers: how many lines it has, and how many
+  things are directly inside it (packages and types in a package; data, methods and types in a class). The comment is beside them. A `README.md` in a package's folder gives its description.
 - **A class** reads as a header does: its data with types, defaults and comments, then its methods. The number and the bar before a
   method are how many lines it has (a full bar is 100 or more). A click opens its code in place, another closes it.
 - **Every entry is one line**; what does not fit is cut.
