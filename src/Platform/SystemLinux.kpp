@@ -44,10 +44,16 @@ namespace platform
   f32 desktopScale()
   {
     const char* scale = std::getenv("GDK_SCALE");
-    f32 number = 1.0f;
-    if (scale)
-      std::fromChars(scale, scale + std::strlen(scale), number); // (left alone when it is no number)
-    return std::clamp(number, 1.0f, 4.0f);
+    if (!scale)
+      return 1.0f;
+    try
+    {
+      return std::clamp(std::stof(std::String(scale)), 1.0f, 4.0f);
+    }
+    catch (const std::Exception&) // it is no number
+    {
+      return 1.0f;
+    }
   }
 
   std::Vector<std::filesystem::path> fonts()
