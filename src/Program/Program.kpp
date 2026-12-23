@@ -8,8 +8,6 @@ class Program
   Package^ top;
   std::Vector<Symbol> symbols;
 
-  static constexpr usize LARGEST_SHOWN = 12;
-
 public:
   Program(std::filesystem::path root) : root(std::move(root)) { this.refresh(); }
   const std::filesystem::path& getRoot() const { return this.root; }
@@ -150,36 +148,26 @@ private:
     for (auto& [path, file] : this.files)
       sorted.push_back(file.get());
     std::sort(sorted.begin(), sorted.end(), [](const SourceFile* a, const SourceFile* b) { return a->path < b->path; });
-    std::HashMap<Package*, std::Vector<const Declaration*>> types;
     for (SourceFile* file : sorted)
     {
       usize slash = file->path.rfind('/');
       Package& package = this.packageAt(slash == std::String::npos ? std::String() : file->path.substr(0, slash));
       package.files.push_back(file);
-      This::addTypes(types[&package], file->declarations);
+      package.types += This::countTypes(file->declarations);
       for (Package* holder = &package; holder; holder = holder->parent)
         holder->allLines += file->lines;
     }
-    for (auto& [package, inside] : types)
-    {
-      package->types = u32(inside.size());
-      usize count = std::min<usize>(This::LARGEST_SHOWN, inside.size());
-      std::partialSort(inside.begin(), inside.begin() + count, inside.end(), [](const Declaration* a, const Declaration* b)
-      {
-        return a->lineCount() != b->lineCount() ? a->lineCount() > b->lineCount() : a->name < b->name;
-      });
-      for (usize i = 0; i < count; ++i)
-        package->largest << (i > 0 ? ", " : "") << inside[i]->name;
-    }
   }
 
-  static void addTypes(std::Vector<const Declaration*>& types, const std::Vector<Declaration>& declarations)
+  static u32 countTypes(const std::Vector<Declaration>& declarations)
   {
+    u32 result = 0;
     for (const Declaration& declaration : declarations)
       if (declaration.kind.isType() || declaration.kind == DeclarationKind::Suite)
-        types.push_back(&declaration);
+        ++result;
       else if (declaration.kind == DeclarationKind::Namespace)
-        This::addTypes(types, declaration.children);
+        result += This::countTypes(declaration.children);
+    return result;
   }
 
   Package& packageAt(const std::String& path)

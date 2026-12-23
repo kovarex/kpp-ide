@@ -16,7 +16,7 @@ suite Pages
     check(has(page.rows[0].str(), "order: file  largest first  name"));
     check(has(text, "Belt"));
     check(has(text, "     34                  1  Belt    "));
-    check(has(text, "      9                  2  Entity  "));
+    check(has(text, "      9                  2  Entity\n"));
     check(has(text, "Moves items along the ground."));
     check(has(text, "i32 main()"));
   }

@@ -70,7 +70,6 @@ private:
       largest = std::max(largest, inner->allLines);
     }
     i32 textColumn = DeclarationRows::NAME_COLUMN + nameWidth + 2;
-    heading.put(textColumn, 60, "what it is, or its largest types", Ink::Dim);
     for (const Package* inner : sortedPackages(package, context.packageOrder))
     {
       Row& row = this.addRow();
@@ -78,9 +77,7 @@ private:
       DeclarationRows::putSize(row, inner->allLines, largest);
       DeclarationRows::putInside(row, u32(inner->packages.size()) + inner->types);
       row.put(DeclarationRows::NAME_COLUMN, nameWidth, inner->name, Ink::Link);
-      i32 room = context.columns - textColumn - DeclarationRows::MARGIN;
-      row.put(textColumn, room, inner->description.empty() ? inner->largest : inner->description,
-              inner->description.empty() ? Ink::Dim : Ink::Comment);
+      row.put(textColumn, context.columns - textColumn - DeclarationRows::MARGIN, inner->description, Ink::Comment);
     }
   }
 };
