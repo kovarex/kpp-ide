@@ -18,11 +18,10 @@ dropped on the window is opened instead.
 
 | | |
 |---|---|
-| typing | searches the names of the program and its files: `TransportLine`, `CompactLineBlock.kpp`, `Belt/Trans` |
 | click a name | open a package or class, go to the type of data, or to the declaration of a name in code or of a type in a list; a file's name opens the file at that entry |
 | click beside the names, Ctrl+click | show the code of the entry in its place, or close it |
 | right click | the uses of a name or of an entry |
-| typing | search the names of the whole program: `tlm` finds `TransportLineManager`, `Inserter::hand` its members |
+| typing | search the names of the whole program: `tlm` finds `TransportLineManager`, `Inserter::hand` its members, `Belt/Trans` or `Line.kpp` files |
 | Backspace, Alt+Left, the mouse's back button | back; Alt+Right goes forward |
 | up, down, page up, page down, Enter | choose a row, act on it; right and left open and close a method |
 | Ctrl+E | open the line in the editor |

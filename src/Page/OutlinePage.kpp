@@ -102,6 +102,9 @@ private:
     Row& choices = this.addRow();
     i32 column = choices.put(DeclarationRows::MARGIN, 6, "show:", Ink::Dim) + 1;
     column = putChoice(choices, column, "overview", !this.showCode, Action::ShowCode(false));
-    putChoice(choices, column, "all its code", this.showCode, Action::ShowCode(true));
+    column = putChoice(choices, column, "all its code", this.showCode, Action::ShowCode(true));
+    if (type)
+      DeclarationRows::putFile(choices, choices.put(column + 2, 6, "file:", Ink::Dim) + 1, context.columns,
+                               CodePosition{file.path, type->line}); // (the title may have moved in memory)
   }
 };

@@ -27,6 +27,7 @@ suite Pages
     page.rebuild(this.context);
     std::String text = textOf(page);
     check(has(text, "class Belt final : public Entity"));
+    check(has(text, "file: Belt.kpp\n"), text);
     check(has(text, "Carries items from one place to the next. It is updated once a tick."));
     check(has(text, "std::Vector<i32>  items      from the front"));
     check(has(text, "Private data 2"));
