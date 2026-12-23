@@ -29,7 +29,7 @@ suite Pages
     check(has(text, "class Belt final : public Entity"));
     check(has(text, "file: Belt.kpp\n"), text);
     check(has(text, "Carries items from one place to the next. It is updated once a tick."));
-    check(has(text, "std::Vector<i32>  items      from the front"));
+    check(has(text, "std::Vector<i32> items  from the front"));
     check(has(text, "Private data 2"));
     check(has(text, "Public static data 1"));
     check(has(text, "Public methods 4"));
@@ -50,9 +50,6 @@ suite Pages
     package.rebuild(this.context);
     check(has(textOf(package), "class   Ring<T, SIZE>"), textOf(package));
     check(has(textOf(package), "Aliases 1"));
-    check(!has(textOf(package), "Rings ="));
-    package.act(Action::ShowAliases(true));
-    package.rebuild(this.context);
     check(has(textOf(package), "Rings ="));
   }
 

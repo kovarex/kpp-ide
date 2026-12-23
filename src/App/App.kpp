@@ -110,7 +110,7 @@ public:
         this.go(-1);
       case Action::Tag::Forward:
         this.go(1);
-      case Action::Tag::ToggleCode, Action::Tag::ShowCode, Action::Tag::ShowAliases:
+      case Action::Tag::ToggleCode, Action::Tag::ShowCode:
         if (this.currentPage().act(action))
           this.rebuild();
       case Action::Tag::SetOption:

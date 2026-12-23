@@ -55,13 +55,13 @@ suite Definitions
     this.context.view = View::Optimiser;
     OutlinePage page(Place{"src/Belt/Belt.kpp", "Belt"});
     page.rebuild(this.context);
-    check(has(textOf(page), "std::Vector<i32>  items"));
+    check(has(textOf(page), "std::Vector<i32> items"));
     for (i32 i = 0; i < 600 && !this.context.layouts.takeNew(); ++i)
       std::thisThread::sleepFor(std::Milliseconds(50));
     page.rebuild(this.context);
     std::String text = textOf(page);
     check(has(text, "class Belt[48] final"), text);
-    check(has(text, "std::Vector<i32>[24]  items"), text);
-    check(has(text, "i32                   speed = 3"), text);
+    check(has(text, "std::Vector<i32>[24] items"), text);
+    check(has(text, "i32 speed = 3"), text);
   }
 }
