@@ -1,9 +1,7 @@
-// The mouse buttons pressed since the last frame. raylib compares how a button is with how it was, so it misses a press whose
-// release comes together with it, as a touchpad's tap can.
+// The mouse buttons pressed since the last frame.
 namespace mouseButtons
 {
-  private std::Array<i32, 8> pressed;
-  private std::Array<bool, 8> current;
+  private Presses<8> presses;
   private GLFWmousebuttonfun next = nullptr; // raylib's own
 
   // Of the current window.
@@ -16,22 +14,12 @@ namespace mouseButtons
 
   void onButton(GLFWwindow* window, i32 button, i32 action, i32 modifiers)
   {
-    if (action == GLFW_PRESS && button >= 0 && button < i32(pressed.size()))
-      ++pressed[button];
+    if (action == GLFW_PRESS)
+      presses.add(button);
     if (next)
       next(window, button, action, modifiers);
   }
 
-  // A frame begins: one press of each button is for it.
-  void take()
-  {
-    for (usize i = 0; i < pressed.size(); ++i)
-    {
-      current[i] = pressed[i] > 0;
-      if (pressed[i] > 0 && --pressed[i] > 0)
-        glfwPostEmptyEvent(); // the next one has a frame of its own
-    }
-  }
-
-  bool isPressed(i32 button) { return current[button]; }
+  void take() { presses.take(); }
+  bool isPressed(i32 button) { return presses.isPressed(button); }
 }

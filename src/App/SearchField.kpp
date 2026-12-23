@@ -3,18 +3,18 @@ struct SearchField
   std::String text;
   bool focused = false;
 
-  // True when the text changed.
+  // True when the text changed. A space begins no search: it is a key of the page's.
   bool type()
   {
     bool changed = false;
+    bool control = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     while (i32 character = GetCharPressed())
-      if (character >= ' ' && !IsKeyDown(KEY_LEFT_CONTROL) && !IsKeyDown(KEY_RIGHT_CONTROL))
+      if (!control && character >= (this.focused && !this.text.empty() ? ' ' : '!'))
       {
         utf8::append(this.text, u32(character));
         changed = true;
       }
-    bool control = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
-    if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !this.text.empty())
+    if (keys::isPressedOrHeld(KEY_BACKSPACE) && !this.text.empty())
     {
       if (control)
         this.text.clear();
@@ -26,7 +26,7 @@ struct SearchField
       }
       changed = true;
     }
-    if (control && IsKeyPressed(KEY_V))
+    if (control && keys::isPressed(KEY_V))
       if (const char* pasted = GetClipboardText())
       {
         for (const char* c = pasted; *c && *c != '\n' && *c != '\r'; ++c)

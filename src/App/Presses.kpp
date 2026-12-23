@@ -1,0 +1,38 @@
+// How often each of some keys or buttons was pressed since the last frame, for one press of each in a frame. raylib compares how
+// one is with how it was, so it misses a press whose release comes together with it, as a quick tap's can.
+template<i32 COUNT>
+class Presses
+{
+  std::Array<i32, usize(COUNT)> waiting;
+  std::Array<bool, usize(COUNT)> current;
+
+public:
+  void add(i32 index)
+  {
+    if (index >= 0 && index < COUNT)
+      ++this.waiting[index];
+  }
+
+  // However often it comes before the next frame, it is one press.
+  void addOne(i32 index)
+  {
+    if (index >= 0 && index < COUNT)
+      this.waiting[index] = 1;
+  }
+
+  // A frame begins: one press of each is for it.
+  void take()
+  {
+    bool isMore = false;
+    for (i32 i = 0; i < COUNT; ++i)
+    {
+      this.current[i] = this.waiting[i] > 0;
+      if (this.waiting[i] > 0 && --this.waiting[i] > 0)
+        isMore = true;
+    }
+    if (isMore)
+      glfwPostEmptyEvent(); // the next one has a frame of its own
+  }
+
+  bool isPressed(i32 index) const { return this.current[index]; }
+};

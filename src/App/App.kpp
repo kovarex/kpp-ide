@@ -36,6 +36,7 @@ public:
   App(const OptionsFile& file, const State& state, const std::filesystem::path& root)
     : file(file), state(state), program(root), context(this.program), server(this.program)
   {
+    keys::watch();
     mouseButtons::watch();
     this.loadFont();
     this.setTheme();
@@ -73,6 +74,7 @@ public:
   void frame()
   {
     this.layOut();
+    keys::take();
     mouseButtons::take();
     this.takeAnswer();
     if (this.context.layouts.takeNew() && this.context.view == View::Optimiser)
@@ -597,48 +599,44 @@ private:
     bool control = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     bool alt = IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT);
     bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-    if (control && (IsKeyPressed(KEY_T) || IsKeyPressed(KEY_P) || IsKeyPressed(KEY_F)))
+    if (control && (keys::isPressed(KEY_T) || keys::isPressed(KEY_P) || keys::isPressed(KEY_F)))
       this.search.focused = true;
-    bool backspace = IsKeyPressed(KEY_BACKSPACE) && (!this.search.focused || this.search.text.empty());
-    if (!this.search.focused && IsKeyPressed(KEY_SPACE))
-    {
-      while (GetCharPressed()) // it begins no search
-        ;
+    bool backspace = keys::isPressed(KEY_BACKSPACE) && (!this.search.focused || this.search.text.empty());
+    if (!this.search.focused && keys::isPressed(KEY_SPACE))
       if (shift)
         this.act(Action::ToggleWholeCode());
       else
         this.toggleSelectedCode();
-    }
     if (!alt && !backspace && this.search.type())
     {
       this.search.focused = true;
       this.searchFor(this.search.text);
     }
-    if (IsKeyPressed(KEY_ESCAPE) && this.search.focused)
+    if (keys::isPressed(KEY_ESCAPE) && this.search.focused)
     {
       this.search.focused = false;
       if (dynamic_cast<SearchPage*>(&this.currentPage()))
         this.go(-1);
     }
-    if (backspace || alt && IsKeyPressed(KEY_LEFT) || mouseButtons::isPressed(MOUSE_BUTTON_SIDE))
+    if (backspace || alt && keys::isPressed(KEY_LEFT) || mouseButtons::isPressed(MOUSE_BUTTON_SIDE))
     {
       this.search.focused = false;
       this.go(-1);
     }
-    if (alt && IsKeyPressed(KEY_RIGHT) || mouseButtons::isPressed(MOUSE_BUTTON_EXTRA))
+    if (alt && keys::isPressed(KEY_RIGHT) || mouseButtons::isPressed(MOUSE_BUTTON_EXTRA))
       this.go(1);
-    if (control && (IsKeyPressed(KEY_EQUAL) || IsKeyPressed(KEY_KP_ADD)))
+    if (control && (keys::isPressed(KEY_EQUAL) || keys::isPressed(KEY_KP_ADD)))
       this.changeFontSize(1);
-    if (control && (IsKeyPressed(KEY_MINUS) || IsKeyPressed(KEY_KP_SUBTRACT)))
+    if (control && (keys::isPressed(KEY_MINUS) || keys::isPressed(KEY_KP_SUBTRACT)))
       this.changeFontSize(-1);
-    if (control && IsKeyPressed(KEY_B))
+    if (control && keys::isPressed(KEY_B))
       this.state.showParent = !this.state.showParent;
-    if (IsKeyPressed(KEY_TAB))
+    if (keys::isPressed(KEY_TAB))
       this.showView(this.context.view.next());
-    if (IsKeyPressed(KEY_F9))
+    if (keys::isPressed(KEY_F9))
       if (!dynamic_cast<OptionsPage*>(&this.currentPage()))
         this.show(std::makeUnique<OptionsPage>(this.file.options, this.file.getFile().u8string(), themes::all()));
-    if (IsKeyPressed(KEY_F5))
+    if (keys::isPressed(KEY_F5))
       this.refresh();
     if (!alt)
       this.handleSelectionKeys(control, shift);
@@ -648,37 +646,35 @@ private:
   {
     Page& page = this.currentPage();
     i32 step = this.pageView.visibleRows(this.font) - 2;
-    if (this.isPressed(KEY_DOWN))
+    if (keys::isPressedOrHeld(KEY_DOWN))
       this.moveSelection(1);
-    if (this.isPressed(KEY_UP))
+    if (keys::isPressedOrHeld(KEY_UP))
       this.moveSelection(-1);
-    if (this.isPressed(KEY_PAGE_DOWN))
+    if (keys::isPressedOrHeld(KEY_PAGE_DOWN))
       this.moveSelection(step);
-    if (this.isPressed(KEY_PAGE_UP))
+    if (keys::isPressedOrHeld(KEY_PAGE_UP))
       this.moveSelection(-step);
-    if (IsKeyPressed(KEY_HOME))
+    if (keys::isPressed(KEY_HOME))
       this.moveSelection(-i32(page.rows.size()));
-    if (IsKeyPressed(KEY_END))
+    if (keys::isPressed(KEY_END))
       this.moveSelection(i32(page.rows.size()));
     if (page.selected < 0 || page.selected >= i32(page.rows.size()))
       return;
     const Row& row = page.rows[page.selected];
-    if (control && IsKeyPressed(KEY_E))
+    if (control && keys::isPressed(KEY_E))
       this.edit(row.source);
-    else if (shift && IsKeyPressed(KEY_F12))
+    else if (shift && keys::isPressed(KEY_F12))
       this.showUsesOf(row);
-    else if (IsKeyPressed(KEY_LEFT) && (row.open || row.kind == RowKind::Code))
+    else if (keys::isPressed(KEY_LEFT) && (row.open || row.kind == RowKind::Code))
       this.closeCode();
-    else if (IsKeyPressed(KEY_RIGHT) && row.codeToggle() && !row.open)
+    else if (keys::isPressed(KEY_RIGHT) && row.codeToggle() && !row.open)
       this.act(Action(*row.codeToggle())); // (a copy: the row goes away)
-    else if ((IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) && row.action != Action::Tag::None)
+    else if ((keys::isPressed(KEY_ENTER) || keys::isPressed(KEY_KP_ENTER)) && row.action != Action::Tag::None)
     {
       this.search.focused = false;
       this.act(Action(row.action));
     }
   }
-
-  static bool isPressed(i32 key) { return IsKeyPressed(key) || IsKeyPressedRepeat(key); }
 
   // The code the selected row is in is closed, and its function selected.
   void closeCode()

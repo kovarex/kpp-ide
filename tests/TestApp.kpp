@@ -35,6 +35,23 @@ suite Window
       require(!this.app->isWaiting());
     }
 
+    // As the window system says it: all of it before the next frame.
+    void tap(i32 key, u32 character, i32 repeats = 0)
+    {
+      GLFWwindow* window = glfwGetCurrentContext();
+      GLFWkeyfun onKey = glfwSetKeyCallback(window, nullptr);
+      glfwSetKeyCallback(window, onKey);
+      GLFWcharfun onCharacter = glfwSetCharCallback(window, nullptr);
+      glfwSetCharCallback(window, onCharacter);
+      for (i32 i = 0; i <= repeats; ++i)
+      {
+        onKey(window, key, 0, i == 0 ? GLFW_PRESS : GLFW_REPEAT, 0);
+        if (character != 0)
+          onCharacter(window, character);
+      }
+      onKey(window, key, 0, GLFW_RELEASE, 0);
+    }
+
     std::String shown() { return textOf(this.app->currentPage()); }
   };
 
@@ -150,6 +167,25 @@ suite Window
     this.app->toggleSelectedCode();
     check(!has(this.shown(), "for (i32& item : this.items)"));
     check(has(page.rows[page.selected].str(), "update"));
+  }
+
+  test QuickTapsAreNotMissed : AppFixture
+  {
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt"}));
+    this.app->frame();
+    this.tap(KEY_SPACE, ' ', 3); // it searches for nothing
+    this.app->frame();
+    check(this.app->currentPage().getName() == "Belt", this.app->currentPage().getName());
+    check(!has(this.shown(), "Methods"));
+    this.tap(KEY_B, 'b');
+    this.app->frame();
+    check(this.app->currentPage().getName() == "search: b", this.app->currentPage().getName());
+    this.tap(KEY_SPACE, ' ');
+    this.app->frame();
+    check(this.app->currentPage().getName() == "search: b ", this.app->currentPage().getName());
+    this.tap(KEY_ESCAPE, 0);
+    this.app->frame();
+    check(this.app->currentPage().getName() == "Belt", this.app->currentPage().getName());
   }
 
   test ListOnTheLeftScrollsWithItsBar : AppFixture

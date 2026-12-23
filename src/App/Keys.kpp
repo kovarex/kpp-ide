@@ -1,0 +1,34 @@
+// The keys pressed since the last frame.
+namespace keys
+{
+  private Presses<GLFW_KEY_LAST + 1> presses;
+  private Presses<GLFW_KEY_LAST + 1> repeats; // of a key that is held
+  private GLFWkeyfun next = nullptr;          // raylib's own
+
+  // Of the current window.
+  void watch()
+  {
+    GLFWkeyfun before = glfwSetKeyCallback(glfwGetCurrentContext(), onKey);
+    if (before != onKey)
+      next = before;
+  }
+
+  void onKey(GLFWwindow* window, i32 key, i32 scanCode, i32 action, i32 modifiers)
+  {
+    if (action == GLFW_PRESS)
+      presses.add(key);
+    else if (action == GLFW_REPEAT)
+      repeats.addOne(key);
+    if (next)
+      next(window, key, scanCode, action, modifiers);
+  }
+
+  void take()
+  {
+    presses.take();
+    repeats.take();
+  }
+
+  bool isPressed(i32 key) { return presses.isPressed(key); }
+  bool isPressedOrHeld(i32 key) { return presses.isPressed(key) || repeats.isPressed(key); }
+}
