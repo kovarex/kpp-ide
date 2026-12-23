@@ -18,6 +18,7 @@ public:
   }
 
   void showWholeCode() { this.showCode = true; }
+  bool showsWholeCode() const { return this.showCode; }
 
   virtual bool act(const Action& action) override
   {
