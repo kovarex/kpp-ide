@@ -37,6 +37,11 @@ omarchy theme, or a `colors.toml` file.
 
 ## Building
 
+On Linux `./run.sh [FOLDER]` builds it and starts it, `./run.sh --pull [FOLDER]` with the newest code from GitHub. Arch Linux and
+omarchy need these packages, and `kpp` on the PATH:
+
+    sudo pacman -S --needed git clang lld llvm libx11 libxrandr libxinerama libxcursor libxi mesa
+
 `kpp release` builds `build/release/kpp-ide`, and `kpp --test kpp-ide-tests` runs the tests. `tools/compare_outline.py` compares the
 program's reading of a project's files with the compiler's. On Linux the build needs the X11 and OpenGL development packages
 (`.github/workflows/build.yml` names Ubuntu's).

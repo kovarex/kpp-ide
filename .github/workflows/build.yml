@@ -90,15 +90,45 @@ jobs:
             screenshot.png
           if-no-files-found: error
 
+  # As on a desktop with Arch Linux (omarchy): its newest clang, and the packages README.md names.
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Packages
+        run: |
+          pacman -Syu --noconfirm --needed git clang lld llvm libx11 libxrandr libxinerama libxcursor libxi mesa
+          pacman -S --noconfirm --needed github-cli xorg-server-xvfb ttf-dejavu
+      - uses: actions/checkout@v4
+      - name: kpp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$(tr -d ' \r\n' < kpp-version)" --repo kovarex/kpp --pattern "kpp-*-linux-x86_64.tar.gz" --dir /tmp/kpp
+          tar -xzf /tmp/kpp/kpp-*-linux-x86_64.tar.gz -C /tmp/kpp
+          dirname "$(find /tmp/kpp -type f -name kpp | head -n 1)" >> "$GITHUB_PATH"
+      - name: Build and start
+        run: |
+          Xvfb :9 -screen 0 1920x1080x24 &
+          export DISPLAY=:9
+          ./run.sh . --open RowView --size 1300x800 --screenshot arch.png
+          kpp --test kpp-ide-tests release -- --jobs 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: arch.png
+          if-no-files-found: error
+
   release:
     if: github.event_name != 'pull_request'
-    needs: [windows, linux]
+    needs: [windows, linux, arch]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: "{windows,linux}"
           merge-multiple: true
       - name: Publish as "latest"
         env:
