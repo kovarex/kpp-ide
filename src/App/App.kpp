@@ -13,6 +13,7 @@ class App
   RowView parentView;
   RowView pageView;
   Row address;
+  std::Vector<const Declaration*> shownInside; // the function being read, with what is around it on the page
   i32 parentColumns = 0; // its width when it was made
   std::String news;
   bool hasFocus = true;
@@ -61,6 +62,7 @@ public:
     this.handleDrop();
     this.handleKeys();
     this.handleMouse();
+    this.followReading();
     this.draw();
   }
 
@@ -76,6 +78,8 @@ public:
         this.show(std::makeUnique<OutlinePage>(action[Action::Tag::OpenPlace]));
       case Action::Tag::OpenLine:
         this.openLine(action[Action::Tag::OpenLine]);
+      case Action::Tag::ShowLine:
+        this.select(this.currentPage().rowOf(action[Action::Tag::ShowLine]));
       case Action::Tag::GoToName:
         this.goToName(action[Action::Tag::GoToName]);
       case Action::Tag::Back:
@@ -181,6 +185,30 @@ public:
       this.openLine(answer->places[0]);
   }
 
+  // The address ends with the function whose code is being read: the selected line's, else the first line's shown.
+  void followReading()
+  {
+    std::Vector<const Declaration*> inside;
+    const Page& page = this.currentPage();
+    i32 visible = this.pageView.visibleRows(this.font);
+    bool isSelectedShown = page.selected >= page.scroll && page.selected < page.scroll + visible;
+    i32 index = isSelectedShown && page.rows[page.selected].kind == RowKind::Code ? page.selected : page.scroll;
+    if (index < i32(page.rows.size()) && page.rows[index].kind == RowKind::Code)
+      if (const SourceFile* file = this.program.file(page.rows[index].source.path))
+      {
+        inside = DeclarationFinder::around(*file, page.rows[index].source.line);
+        const OutlinePage* outline = dynamic_cast<const OutlinePage*>(&page);
+        usize known = outline ? outline->getPlace().nameEnds().size() : 0; // (it is in the address already)
+        inside.erase(inside.begin(), inside.begin() + std::min(known, inside.size()));
+      }
+    if (inside == this.shownInside)
+      return;
+    this.shownInside = std::move(inside);
+    this.makeAddress();
+  }
+
+  const Row& getAddress() const { return this.address; }
+
   void draw()
   {
     BeginDrawing();
@@ -275,6 +303,7 @@ private:
     this.context.columns = this.pageView.columns(this.font);
     this.currentPage().rebuild(this.context);
     this.pageView.clampScroll(this.currentPage(), this.font);
+    this.shownInside.clear();
     this.makeAddress();
     this.rebuildParent();
   }
@@ -301,22 +330,39 @@ private:
         column = this.address.put(column, room - column, " / ", Ink::Dim);
       column = this.address.put(column, room - column, text, ink, std::move(action));
     };
-    std::String path = this.currentPage().getPath();
-    std::String name = this.currentPage().getName();
-    bool outline = dynamic_cast<OutlinePage*>(&this.currentPage()) != nullptr;
     add(this.program.getTop().name, Ink::Link, Action::OpenPackage(std::String()));
-    for (usize start = 0; start < path.size();)
+    OutlinePage* outline = dynamic_cast<OutlinePage*>(&this.currentPage());
+    std::String path = this.currentPage().getPath();
+    usize packageEnd = !outline ? path.size() : path.rfind('/') == std::String::npos ? 0 : path.rfind('/');
+    for (usize start = 0; start < packageEnd;)
     {
-      usize end = std::min(path.find('/', start), path.size());
-      std::String part = path.substr(start, end - start);
-      if (end < path.size() || !outline)
-        add(part, Ink::Link, Action::OpenPackage(path.substr(0, end)));
-      else
-        add(part, name.empty() ? Ink::Text : Ink::Link, Action::OpenPlace(Place{path}));
+      usize end = std::min(path.find('/', start), packageEnd);
+      add(path.substr(start, end - start), Ink::Link, Action::OpenPackage(path.substr(0, end)));
       start = end + 1;
     }
-    if (!name.empty())
+    if (outline)
+      this.addPlace(outline->getPlace(), add);
+    else if (std::String name = this.currentPage().getName(); !name.empty())
       add(name, Ink::Text, Action::None());
+    for (const Declaration* inner : this.shownInside)
+      add(inner->name, Ink::Function, Action::ShowLine(inner->line));
+  }
+
+  // The file, unless it is the one named after its class, and the classes, one inside another.
+  template<typename Add>
+  static void addPlace(const Place& place, const Add& add)
+  {
+    std::String file = place.path.substr(place.path.rfind('/') + 1); // (npos + 1 is 0)
+    std::Vector<usize> ends = place.nameEnds();
+    if (ends.empty() || place.name.substr(0, ends[0]) + ".kpp" != file)
+      add(file, ends.empty() ? Ink::Text : Ink::Link, Action::OpenPlace(Place{place.path}));
+    for (usize i = 0; i < ends.size(); ++i)
+    {
+      usize start = i == 0 ? 0 : ends[i - 1] + 2;
+      bool isLast = i + 1 == ends.size();
+      add(place.name.substr(start, ends[i] - start), isLast ? Ink::Text : Ink::Link,
+          Action::OpenPlace(Place{place.path, place.name.substr(0, ends[i]), place.line}));
+    }
   }
 
   // With the column of its name, looked for from its line on.

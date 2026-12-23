@@ -50,6 +50,24 @@ suite Window
     this.app->draw();
   }
 
+  test AddressHasTheWholeWay : AppFixture
+  {
+    const auto address = [&this]
+    {
+      this.app->followReading();
+      std::String text = this.app->getAddress().str();
+      return text.substr(text.find("example"));
+    };
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt"}));
+    check(address() == "example / src / Belt / Belt", address());
+    this.app->openLine(CodePosition{"src/Belt/Belt.kpp", 18});
+    check(address() == "example / src / Belt / Belt / update", address());
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt::Lane"}));
+    check(address() == "example / src / Belt / Belt / Lane", address());
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp"}));
+    check(address() == "example / src / Belt / Belt.kpp", address());
+  }
+
   test NameOfOneDeclarationNeedsNoCompiler : AppFixture
   {
     this.app->act(Action::GoToName(CodePosition{"src/Main.kpp", 3, 2, "opposite"}));

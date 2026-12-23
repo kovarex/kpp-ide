@@ -50,6 +50,7 @@ i32 main(i32 argc, char** argv)
     }
     else
     {
+      app.followReading();
       app.draw();
       app.draw();
       Image image = LoadImageFromScreen();

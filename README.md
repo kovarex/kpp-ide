@@ -11,6 +11,7 @@ dropped on the window is opened instead.
   package's folder gives its description.
 - **A class** reads as a header does: its data with types, defaults and comments, then its methods. The number and the bar before a
   method are how many lines it has (a full bar is 100 or more). A click opens its code in place, another closes it.
+- **On top** is the way to what is shown: packages, classes, inner classes and the method being read, each a link.
 - **On the left** is the list one level up: of the package around a package or a class, or of the class around an inner class.
 - **Every entry is one line**; what does not fit is cut.
 

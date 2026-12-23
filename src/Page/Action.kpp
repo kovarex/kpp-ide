@@ -6,6 +6,7 @@ union enum class Action
     {OpenPackage, std::String},
     {OpenPlace, Place},
     {OpenLine, CodePosition},
+    {ShowLine, u32}, // on the same page
     {ToggleCode, Place},
     {SortBy, SortOrder},
     {ShowShort, bool},

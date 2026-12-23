@@ -5,4 +5,21 @@ struct Place
   std::String path;
   std::String name;
   u32 line = 0;
+
+  // The ends of the names in it, one inside another: of `A::B<c::d>` that of `A` and that of the whole.
+  std::Vector<usize> nameEnds() const
+  {
+    std::Vector<usize> result;
+    i32 depth = 0;
+    for (usize i = 0; i < this.name.size(); ++i)
+      if (this.name[i] == '<')
+        ++depth;
+      else if (this.name[i] == '>')
+        --depth;
+      else if (depth == 0 && i > 0 && this.name[i] == ':' && this.name[i - 1] == ':')
+        result.push_back(i - 1);
+    if (!this.name.empty())
+      result.push_back(this.name.size());
+    return result;
+  }
 };
