@@ -9,14 +9,11 @@ public:
   virtual std::String getPath() const override { return this.path; }
   virtual std::String getName() const override { return ""; }
 
-  virtual bool act(const Action& action, PageContext& context) override
+  virtual bool act(const Action& action) override
   {
-    if (action == Action::Tag::SortBy)
-      context.packageOrder = action[Action::Tag::SortBy];
-    else if (action == Action::Tag::ToggleCode)
-      togglePlace(this.open, action[Action::Tag::ToggleCode]);
-    else
+    if (action != Action::Tag::ToggleCode)
       return false;
+    togglePlace(this.open, action[Action::Tag::ToggleCode]);
     return true;
   }
 
@@ -31,13 +28,11 @@ protected:
     }
     Row& title = this.addRow(RowKind::Title);
     i32 end = title.put(DeclarationRows::MARGIN, 60, package->name, Ink::Title);
-    i32 orderColumn = std::max(end + 2, context.columns - DeclarationRows::MARGIN - SORT_ORDERS_WIDTH);
-    title.put(end + 2, orderColumn - end - 4, package->description, Ink::Comment);
-    putSortOrders(title, orderColumn, context.packageOrder);
+    title.put(end + 2, context.columns - end - 2 - DeclarationRows::MARGIN, package->description, Ink::Comment);
     this.addPackages(context, *package);
 
     DeclarationRows list(this.rows, context);
-    list.order = context.packageOrder;
+    list.byName = true;
     list.showPlaces = true;
     list.open = &this.open;
     for (const SourceFile* file : package->files)
@@ -70,7 +65,7 @@ private:
       largest = std::max(largest, inner->allLines);
     }
     i32 textColumn = DeclarationRows::NAME_COLUMN + nameWidth + 2;
-    for (const Package* inner : sortedPackages(package, context.packageOrder))
+    for (const Package^& inner : package.packages)
     {
       Row& row = this.addRow();
       row.action = Action::OpenPackage(inner->path);

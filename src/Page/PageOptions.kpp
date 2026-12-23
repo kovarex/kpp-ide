@@ -1,15 +1,4 @@
-constexpr i32 SORT_ORDERS_WIDTH = 32;
-
-// The orders a page's lists can have, the chosen one marked.
-i32 putSortOrders(Row& row, i32 column, SortOrder chosen)
-{
-  column = row.put(column, 10, "order:", Ink::Dim) + 1;
-  for (auto [order, text] : {std::Pair(SortOrder::File, "file"), std::Pair(SortOrder::Largest, "largest first"),
-                             std::Pair(SortOrder::Name, "name")})
-    column = putChoice(row, column, text, order == chosen, Action::SortBy(order));
-  return column;
-}
-
+// One of the choices of a page.
 i32 putChoice(Row& row, i32 column, std::StringView text, bool chosen, Action action)
 {
   return row.put(column, 40, text, chosen ? Ink::Chosen : Ink::Link, std::move(action)) + 2;
@@ -23,16 +12,4 @@ void togglePlace(std::Vector<Place>& open, const Place& place)
     open.push_back(place);
   else
     open.erase(found);
-}
-
-std::Vector<const Package*> sortedPackages(const Package& package, SortOrder order)
-{
-  std::Vector<const Package*> result;
-  for (const Package^& inner : package.packages)
-    result.push_back(inner.get());
-  std::stableSort(result.begin(), result.end(), [&](const Package* a, const Package* b)
-  {
-    return order == SortOrder::Largest ? a->allLines > b->allLines : isBeforeByName(a->name, b->name);
-  });
-  return result;
 }

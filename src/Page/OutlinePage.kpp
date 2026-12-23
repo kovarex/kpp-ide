@@ -2,7 +2,6 @@
 class OutlinePage : public Page
 {
   Place place;
-  bool showShort = true;
   bool showCode = false;
   std::Vector<Place> open;
 
@@ -20,13 +19,9 @@ public:
 
   void showWholeCode() { this.showCode = true; }
 
-  virtual bool act(const Action& action, PageContext& context) override
+  virtual bool act(const Action& action) override
   {
-    if (action == Action::Tag::SortBy)
-      context.typeOrder = action[Action::Tag::SortBy];
-    else if (action == Action::Tag::ShowShort)
-      this.showShort = action[Action::Tag::ShowShort];
-    else if (action == Action::Tag::ShowCode)
+    if (action == Action::Tag::ShowCode)
       this.showCode = action[Action::Tag::ShowCode];
     else if (action == Action::Tag::ToggleCode)
       togglePlace(this.open, action[Action::Tag::ToggleCode]);
@@ -53,7 +48,7 @@ protected:
         place.line = declaration->line;
 
     const std::Vector<Declaration>& declarations = type ? type->children : file->declarations;
-    this.addHead(context, *file, type, declarations);
+    this.addHead(context, *file, type);
     if (this.showCode)
     {
       this.addEmpty();
@@ -61,8 +56,6 @@ protected:
       return;
     }
     DeclarationRows list(this.rows, context);
-    list.order = context.typeOrder;
-    list.showShort = this.showShort;
     list.open = &this.open;
     list.add(declarations, file->path, this.place.name);
     bool ofClass = type && type->kind.isType();
@@ -76,8 +69,7 @@ protected:
   }
 
 private:
-  void addHead(PageContext& context, const SourceFile& file, const Declaration* type,
-               const std::Vector<Declaration>& declarations)
+  void addHead(PageContext& context, const SourceFile& file, const Declaration* type)
   {
     Row& title = this.addRow(RowKind::Title);
     title.source = CodePosition{file.path, type ? type->line : 1};
@@ -97,16 +89,6 @@ private:
     Row& choices = this.addRow();
     i32 column = choices.put(DeclarationRows::MARGIN, 6, "show:", Ink::Dim) + 1;
     column = putChoice(choices, column, "overview", !this.showCode, Action::ShowCode(false));
-    column = putChoice(choices, column, "all its code", this.showCode, Action::ShowCode(true)) + 4;
-    if (this.showCode)
-      return;
-    column = putSortOrders(choices, column, context.typeOrder) + 4;
-    usize shortOnes = std::countIf(declarations.begin(), declarations.end(), [](const Declaration& d)
-    {
-      return d.kind.isFunction() && d.lineCount() <= DeclarationRows::SHORT_FUNCTION;
-    });
-    if (shortOnes > 0)
-      putChoice(choices, column, this.showShort ? "hide the short methods" : "show the short methods", false,
-                Action::ShowShort(!this.showShort));
+    putChoice(choices, column, "all its code", this.showCode, Action::ShowCode(true));
   }
 };

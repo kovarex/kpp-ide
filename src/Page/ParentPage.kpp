@@ -69,14 +69,14 @@ private:
     this.addTitle(context, package.name, Action::OpenPackage(package.path));
     if (!package.packages.empty())
       DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), 1);
-    for (const Package* inner : sortedPackages(package, context.packageOrder))
+    for (const Package^& inner : package.packages)
     {
       Row& row = this.addRow();
       row.action = Action::OpenPackage(inner->path);
       DeclarationRows::putNameAndLines(row, context.columns, inner->name, Ink::Text, withThousands(inner->allLines));
     }
     DeclarationRows list(this.rows, context);
-    list.order = context.packageOrder;
+    list.byName = true;
     for (const SourceFile* file : package.files)
       list.add(file->declarations, file->path, "");
     list.addNames(false);
@@ -89,7 +89,6 @@ private:
     const Declaration* type = DeclarationFinder::find(file, place);
     this.addTitle(context, name, Action::OpenPlace(place));
     DeclarationRows list(this.rows, context);
-    list.order = context.typeOrder;
     list.add(type->children, file.path, name);
     list.addNames(true);
     this.mark();

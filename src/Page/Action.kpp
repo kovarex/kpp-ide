@@ -8,8 +8,6 @@ union enum class Action
     {OpenLine, CodePosition},
     {ShowLine, u32}, // on the same page
     {ToggleCode, Place},
-    {SortBy, SortOrder},
-    {ShowShort, bool},
     {ShowCode, bool},
     {GoToName, CodePosition},
     {UseTheme, std::String},

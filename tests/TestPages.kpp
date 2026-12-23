@@ -13,7 +13,7 @@ suite Pages
     page.rebuild(this.context);
     std::String text = textOf(page);
     check(!has(text, "4 files"));
-    check(has(page.rows[0].str(), "order: file  largest first  name"));
+    check(!has(text, "order:"));
     check(has(text, "Belt"));
     check(has(text, "     34                  1  package Belt    "));
     check(has(text, "      9                  2  package Entity\n"));
@@ -76,12 +76,12 @@ suite Pages
                                     [](const Row& row) { return row.place.name == "Belt::update"; });
     require(update != page.rows.end());
     Action toggle = update->action;
-    check(page.act(toggle, this.context));
+    check(page.act(toggle));
     page.rebuild(this.context);
     check(page.rows.size() == closed + 7);
     check(has(textOf(page), "16  virtual void update() override"));
     check(has(textOf(page), "18    for (i32& item : this.items)"));
-    page.act(toggle, this.context);
+    page.act(toggle);
     page.rebuild(this.context);
     check(page.rows.size() == closed);
   }
@@ -111,14 +111,6 @@ suite Pages
     parent.showAbovePackage("");
     parent.rebuild(this.context);
     check(parent.rows.size() == 1);
-  }
-
-  test OrderIsSharedWithTheParent : PageFixture
-  {
-    PackagePage page("src");
-    page.act(Action::SortBy(SortOrder::Largest), this.context);
-    check(this.context.packageOrder == SortOrder::Largest);
-    check(this.context.typeOrder == SortOrder::File);
   }
 
   test SearchFindsTheNameFirst : PageFixture

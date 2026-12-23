@@ -86,8 +86,8 @@ public:
         this.go(-1);
       case Action::Tag::Forward:
         this.go(1);
-      case Action::Tag::ToggleCode, Action::Tag::SortBy, Action::Tag::ShowShort, Action::Tag::ShowCode:
-        if (this.currentPage().act(action, this.context))
+      case Action::Tag::ToggleCode, Action::Tag::ShowCode:
+        if (this.currentPage().act(action))
           this.rebuild();
       case Action::Tag::UseTheme:
         this.useTheme(action[Action::Tag::UseTheme]);
@@ -293,8 +293,10 @@ private:
       this.parent.showAbove(page->getPlace());
     else if (dynamic_cast<PackagePage*>(&this.currentPage()))
       this.parent.showAbovePackage(this.currentPage().getPath());
+    std::String listed = this.parent.rows.empty() ? std::String() : this.parent.rows[0].str();
     this.rebuild();
-    this.parentView.clampScroll(this.parent, this.font);
+    if (this.parent.rows.empty() || this.parent.rows[0].str() != listed)
+      this.parent.scroll = 0; // another list
     this.scrollTo(this.parent, this.parentView, this.parent.selected);
   }
 

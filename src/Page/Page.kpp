@@ -22,7 +22,7 @@ public:
   virtual std::String getName() const = 0;
 
   // False when the page has no use for the action.
-  virtual bool act(const Action&, PageContext&) { return false; }
+  virtual bool act(const Action&) { return false; }
 
   // The first row that shows a line of a file, or -1.
   i32 rowOf(u32 line) const

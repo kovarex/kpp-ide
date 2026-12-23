@@ -159,6 +159,9 @@ private:
       for (Package* holder = &package; holder; holder = holder->parent)
         holder->allLines += file->lines;
     }
+    for (auto& [path, package] : this.packages)
+      std::sort(package->packages.begin(), package->packages.end(),
+                [](const auto& a, const auto& b) { return isBeforeByName(a->name, b->name); });
   }
 
   static u32 countTypes(const std::Vector<Declaration>& declarations)

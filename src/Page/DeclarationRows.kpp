@@ -29,10 +29,8 @@ public:
   static constexpr i32 MARGIN = 2;
   static constexpr u32 FULL_BAR_FUNCTION = 100;
   static constexpr u32 FULL_BAR_TYPE = 1000;
-  static constexpr u32 SHORT_FUNCTION = 3;
 
-  SortOrder order = SortOrder::File;
-  bool showShort = true;
+  bool byName = false;                   // instead of the order in the file
   bool showPlaces = false;               // the file of each, for declarations of several files
   std::Vector<Place>* open = nullptr;    // those whose code is shown
 
@@ -221,12 +219,9 @@ private:
     for (const Item& item : this.items)
       if (wanted(*item.declaration))
         result.push_back(item);
-    if (this.order == SortOrder::Name)
+    if (this.byName)
       std::stableSort(result.begin(), result.end(),
                       [](const Item& a, const Item& b) { return isBeforeByName(a.declaration->name, b.declaration->name); });
-    else if (this.order == SortOrder::Largest)
-      std::stableSort(result.begin(), result.end(),
-                      [](const Item& a, const Item& b) { return a.declaration->lineCount() > b.declaration->lineCount(); });
     return result;
   }
 
@@ -303,15 +298,9 @@ private:
       return;
     Row& heading = this.heading(title, functions.size());
     heading.putRight(0, This::LINES_WIDTH, "lines", Ink::Dim);
-    usize hidden = 0;
     for (const Item& item : functions)
     {
       const Declaration& function = *item.declaration;
-      if (!this.showShort && function.lineCount() <= This::SHORT_FUNCTION)
-      {
-        ++hidden;
-        continue;
-      }
       Row& row = this.entry(item, Action::ToggleCode(this.placeOf(item)));
       This::putSize(row, function.lineCount(), This::FULL_BAR_FUNCTION);
       i32 room = this.context.columns - This::TEXT_COLUMN - This::MARGIN;
@@ -322,16 +311,6 @@ private:
         this.putComment(row, end + 2, function);
       this.addCode(item, true);
     }
-    if (hidden > 0)
-      this.rows.push_back(This::note(std::toString(hidden, " of up to ", This::SHORT_FUNCTION, " lines not shown")));
-  }
-
-  static Row note(const std::String& text)
-  {
-    Row row;
-    row.kind = RowKind::Heading;
-    row.put(This::TEXT_COLUMN, 100, text, Ink::Dim);
-    return row;
   }
 
   static std::String headOf(const Declaration& function)
