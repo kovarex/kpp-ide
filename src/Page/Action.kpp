@@ -6,6 +6,7 @@ union enum class Action
     {OpenPackage, std::String},
     {OpenPlace, Place},
     {OpenLine, CodePosition},
+    {OpenFile, CodePosition}, // the whole file, with the line's entry selected
     {ShowLine, u32}, // on the same page
     {ToggleCode, Place},
     {ShowCode, bool},

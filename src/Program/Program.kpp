@@ -17,6 +17,13 @@ public:
   bool hasType(const std::String& name) const { return this.typeNames.contains(name); }
   usize fileCount() const { return this.files.size(); }
 
+  template<typename Call>
+  void forEachFile(const Call& call) const
+  {
+    for (const auto& [path, file] : this.files)
+      call(*file);
+  }
+
   // Reads the files that are new or changed; false when nothing did.
   bool refresh()
   {

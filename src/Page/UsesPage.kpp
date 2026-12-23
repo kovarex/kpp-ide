@@ -40,7 +40,7 @@ protected:
       row.source = use;
       row.action = Action::OpenLine(use);
       i32 column = DeclarationRows::MARGIN;
-      row.put(column, whereWidth, texts[i].first, Ink::Dim);
+      row.put(column, whereWidth, texts[i].first, Ink::Link, Action::OpenFile(use));
       column += whereWidth + 2;
       row.put(column, holderWidth, texts[i].second, Ink::Function);
       column += holderWidth + 2;

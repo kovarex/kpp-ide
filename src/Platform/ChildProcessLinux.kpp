@@ -9,6 +9,8 @@ class ChildProcess
   i32 input = -1;
   i32 output = -1;
 
+  static constexpr i32 MOST_FILES = 256;
+
 public:
   ChildProcess() = default;
   ChildProcess(const ChildProcess&) = delete;
@@ -17,6 +19,7 @@ public:
   bool start(const std::Vector<std::String>& command, const std::filesystem::path& folder)
   {
     signal(SIGPIPE, SIG_IGN); // a write to a program that has ended fails instead
+    This::keepFilesHere();
     i32 theirInput[2];
     i32 theirOutput[2];
     if (pipe2(theirInput, O_CLOEXEC) != 0 || pipe2(theirOutput, O_CLOEXEC) != 0)
@@ -40,6 +43,14 @@ public:
     if (error != 0)
       this.process = 0;
     return error == 0;
+  }
+
+  // The program gets its input and output only. What kpp starts, its compile server, stays when kpp has ended, and would keep
+  // open what it inherits: another program that waits for the end of such a pipe would wait for as long.
+  static void keepFilesHere()
+  {
+    for (i32 file = 3; file < This::MOST_FILES; ++file)
+      fcntl(file, F_SETFD, FD_CLOEXEC); // (of no use, and no harm, where there is none)
   }
 
   bool write(std::StringView text)

@@ -76,6 +76,22 @@ suite Window
     check(!this.app->getTooltip());
   }
 
+  test FileNameOpensTheFileThere : AppFixture
+  {
+    this.app->act(Action::OpenPackage("src/Entity"));
+    std::Optional<Action> file;
+    for (const Row& row : this.app->currentPage().rows)
+      for (const Span& span : row.spans)
+        if (span.text == "Direction.kpp")
+          file = span.action;
+    require(file.has_value());
+    this.app->act(*file);
+    Page& page = this.app->currentPage();
+    check(page.getPath() == "src/Entity/Direction.kpp");
+    require(page.selected >= 0);
+    check(has(page.rows[page.selected].str(), "Direction opposite(Direction direction)"));
+  }
+
   test TooltipWaitsForTheMouse : AppFixture
   {
     Tooltip tooltip;

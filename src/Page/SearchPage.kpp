@@ -1,4 +1,4 @@
-// The declarations that match what is typed.
+// The files and declarations that match what is typed.
 class SearchPage : public Page
 {
   std::String query;
@@ -6,6 +6,7 @@ class SearchPage : public Page
 
 public:
   static constexpr usize LIMIT = 300;
+  static constexpr usize FILES_LIMIT = 8;
 
   SearchPage(const std::String& query, bool exact = false) : query(query), exact(exact) {}
   const std::String& getQuery() const { return this.query; }
@@ -27,9 +28,12 @@ protected:
   {
     std::Vector<Symbol> found = this.exact ? NameSearch::named(context.program, this.query)
                                            : NameSearch::find(context.program, this.query, This::LIMIT);
+    std::Vector<const SourceFile*> files;
+    if (!this.exact)
+      files = FileSearch::find(context.program, this.query, This::FILES_LIMIT);
     Row& title = this.addRow(RowKind::Title);
     std::String text;
-    if (found.empty())
+    if (found.empty() && files.empty())
       text << "Nothing is named " << this.query;
     else if (this.exact)
       text << found.size() << " declarations are named " << this.query;
@@ -37,6 +41,7 @@ protected:
       text << (found.size() == This::LIMIT ? "The first " : "") << counted(u32(found.size()), "declaration");
     title.put(DeclarationRows::MARGIN, context.columns, text, Ink::Title);
     this.addEmpty();
+    this.addFiles(files, context);
     i32 nameWidth = 0;
     i32 ownerWidth = 0;
     for (const Symbol& symbol : found)
@@ -64,10 +69,34 @@ protected:
       row.putRight(column, 6, withThousands(declaration.lineCount()), Ink::Dim);
       column += 8;
       usize slash = symbol.file->path.rfind('/');
-      row.put(column, context.columns - column - DeclarationRows::MARGIN,
-              slash == std::String::npos ? symbol.file->path : symbol.file->path.substr(0, slash), Ink::Dim);
+      if (slash != std::String::npos)
+      {
+        std::String folder = symbol.file->path.substr(0, slash);
+        column = row.put(column, context.columns - column - DeclarationRows::MARGIN, folder, Ink::Link,
+                         Action::OpenPackage(folder));
+        column = row.put(column, 3, " / ", Ink::Dim);
+      }
+      DeclarationRows::putFile(row, column, context.columns, row.source);
     }
-    if (this.selected < 2 && !found.empty())
-      this.selected = 2;
+    // The best declaration is chosen; a file only when its whole name is typed or nothing else matches.
+    bool isFileMeant = found.empty() || this.query.find('.') != std::String::npos || this.query.find('/') != std::String::npos;
+    i32 first = isFileMeant ? 2 : 2 + (files.empty() ? 0 : i32(files.size()) + 1);
+    if (this.selected < 2 && !(found.empty() && files.empty()))
+      this.selected = first;
+  }
+
+private:
+  void addFiles(const std::Vector<const SourceFile*>& files, const PageContext& context)
+  {
+    for (const SourceFile* file : files)
+    {
+      Row& row = this.addRow();
+      row.source = CodePosition{file->path, 1};
+      row.action = Action::OpenPlace(Place{file->path});
+      row.put(DeclarationRows::MARGIN, 9, "file", Ink::Keyword);
+      row.put(DeclarationRows::MARGIN + 10, context.columns, file->path, Ink::Link);
+    }
+    if (!files.empty())
+      this.addEmpty();
   }
 };

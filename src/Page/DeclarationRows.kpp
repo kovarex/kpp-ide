@@ -149,6 +149,13 @@ public:
     row.putRight(columns - width, width, lines, Ink::Dim);
   }
 
+  // The name of the file it is in, which opens the file there.
+  static void putFile(Row& row, i32 column, i32 columns, const CodePosition& position)
+  {
+    std::StringView name = std::StringView(position.path).substr(position.path.rfind('/') + 1); // (npos + 1 is 0)
+    row.put(column, columns - column - This::MARGIN, name, Ink::Link, Action::OpenFile(position));
+  }
+
   static void putSizeHeads(Row& heading)
   {
     heading.putRight(0, This::LINES_WIDTH, "lines", Ink::Dim);
@@ -303,7 +310,7 @@ private:
       i32 room = this.roomFrom(column);
       i32 end = CodeRows::putText(row, column, room, declaration.nameAndRest(), this.context.program, row.source);
       if (this.showPlaces)
-        row.put(std::max(end, column + nameWidth) + 2, 60, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);
+        This::putFile(row, std::max(end, column + nameWidth) + 2, this.context.columns, row.source);
       else
         this.putComment(row, std::max(end, column + nameWidth) + 2, declaration);
       this.addCode(item);
@@ -379,7 +386,7 @@ private:
       i32 room = this.roomFrom(This::TEXT_COLUMN);
       i32 end = CodeRows::putText(row, This::TEXT_COLUMN, room, This::headOf(function), this.context.program, row.source);
       if (this.showPlaces)
-        row.put(end + 2, this.context.columns - end - 2 - This::MARGIN, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);
+        This::putFile(row, end + 2, this.context.columns, row.source);
       else
         this.putComment(row, end + 2, function);
       this.addCode(item);

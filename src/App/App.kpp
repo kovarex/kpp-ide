@@ -97,6 +97,11 @@ public:
         this.show(std::makeUnique<OutlinePage>(action[Action::Tag::OpenPlace]));
       case Action::Tag::OpenLine:
         this.openLine(action[Action::Tag::OpenLine]);
+      case Action::Tag::OpenFile:
+        const CodePosition& position = action[Action::Tag::OpenFile];
+        u32 line = position.line;
+        this.show(std::makeUnique<OutlinePage>(Place{position.path}));
+        this.select(this.currentPage().rowOf(line));
       case Action::Tag::ShowLine:
         this.select(this.currentPage().rowOf(action[Action::Tag::ShowLine]));
       case Action::Tag::GoToName:
@@ -265,6 +270,8 @@ public:
       return action;
     if (action == Action::Tag::ToggleCode)
       return this.hasInside(action[Action::Tag::ToggleCode]) ? action : Action::None();
+    if (action == Action::Tag::OpenFile)
+      return Action::OpenPlace(Place{action[Action::Tag::OpenFile].path});
     if (action == Action::Tag::OpenLine)
     {
       const CodePosition& position = action[Action::Tag::OpenLine];

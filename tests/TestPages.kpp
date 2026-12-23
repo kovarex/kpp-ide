@@ -70,6 +70,22 @@ suite Pages
     check(has(textOf(page), "  shows     what is inside  the code  nothing\n"), textOf(page));
   }
 
+  test FilesAreFoundByName : PageFixture
+  {
+    SearchPage page("main.k");
+    page.rebuild(this.context);
+    check(has(textOf(page), "file      src/Main.kpp"), textOf(page));
+    check(page.selected == 2);
+    page.setQuery("belt/ri");
+    page.rebuild(this.context);
+    require(page.selected == 2);
+    check(page.rows[2].action[Action::Tag::OpenPlace].path == "src/Belt/Ring.kpp");
+    page.setQuery("Belt");
+    page.rebuild(this.context);
+    check(has(textOf(page), "file      src/Belt/Belt.kpp"), textOf(page));
+    check(has(page.rows[page.selected].str(), "class     Belt"), page.rows[page.selected].str());
+  }
+
   test LongTypesAreNotCut : PageFixture
   {
     OutlinePage page(Place{"src/Belt/Ring.kpp"});

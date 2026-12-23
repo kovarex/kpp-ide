@@ -1,0 +1,49 @@
+// The files whose names match what was typed: the same name first, then its start, then a part of it.
+class FileSearch
+{
+  struct Match
+  {
+    i32 score = 0;
+    const SourceFile* file = nullptr;
+  };
+
+public:
+  static std::Vector<const SourceFile*> find(const Program& program, std::StringView query, usize limit)
+  {
+    std::String wanted = NameSearch::lower(query);
+    std::Vector<Match> matches;
+    if (!wanted.empty())
+      program.forEachFile([&](const SourceFile& file)
+      {
+        if (i32 score = This::score(file, wanted); score > 0)
+          matches.push_back(Match{score, &file});
+      });
+    std::sort(matches.begin(), matches.end(), [](const Match& a, const Match& b)
+    {
+      if (a.score != b.score)
+        return a.score > b.score;
+      if (a.file->path.size() != b.file->path.size())
+        return a.file->path.size() < b.file->path.size();
+      return a.file->path < b.file->path;
+    });
+    std::Vector<const SourceFile*> result;
+    for (usize i = 0; i < std::min(limit, matches.size()); ++i)
+      result.push_back(matches[i].file);
+    return result;
+  }
+
+private:
+  // With a folder typed, as in `Belt/Trans`, the end of the path is compared.
+  static i32 score(const SourceFile& file, const std::String& wanted)
+  {
+    std::String path = NameSearch::lower(file.path);
+    usize start = path.rfind('/') + 1; // (npos + 1 is 0)
+    std::StringView name = std::StringView(path).substr(start);
+    if (name == std::StringView(wanted) || name.substr(0, name.rfind('.')) == std::StringView(wanted))
+      return 3;
+    if (name.starts_with(wanted))
+      return 2;
+    bool hasFolder = wanted.find('/') != std::String::npos;
+    return (hasFolder ? std::StringView(path) : name).find(wanted) != std::StringView::npos ? 1 : 0;
+  }
+};
