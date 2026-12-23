@@ -95,21 +95,19 @@ private:
     if (type && !type->comment.empty())
       this.addRow().put(DeclarationRows::MARGIN, room, type->comment, Ink::Comment);
 
-    u32 lines = type ? type->lineCount() : file.lines;
-    Row& counts = this.addRow();
-    i32 column = counts.put(DeclarationRows::MARGIN, 20, counted(lines, "line"), Ink::Dim) + 6;
-    column = counts.put(column, 6, "show:", Ink::Dim) + 1;
-    column = putChoice(counts, column, "overview", !this.showCode, Action::ShowCode(false));
-    column = putChoice(counts, column, "all its code", this.showCode, Action::ShowCode(true)) + 4;
+    Row& choices = this.addRow();
+    i32 column = choices.put(DeclarationRows::MARGIN, 6, "show:", Ink::Dim) + 1;
+    column = putChoice(choices, column, "overview", !this.showCode, Action::ShowCode(false));
+    column = putChoice(choices, column, "all its code", this.showCode, Action::ShowCode(true)) + 4;
     if (this.showCode)
       return;
-    column = putSortOrders(counts, column, this.order) + 4;
+    column = putSortOrders(choices, column, this.order) + 4;
     usize shortOnes = std::countIf(declarations.begin(), declarations.end(), [](const Declaration& d)
     {
       return d.kind.isFunction() && d.lineCount() <= DeclarationRows::SHORT_FUNCTION;
     });
     if (shortOnes > 0)
-      putChoice(counts, column, this.showShort ? "hide the short methods" : "show the short methods", false,
+      putChoice(choices, column, this.showShort ? "hide the short methods" : "show the short methods", false,
                 Action::ShowShort(!this.showShort));
   }
 };

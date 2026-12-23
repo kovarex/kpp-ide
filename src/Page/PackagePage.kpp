@@ -32,7 +32,9 @@ protected:
     }
     Row& title = this.addRow(RowKind::Title);
     i32 end = title.put(DeclarationRows::MARGIN, 60, package->name, Ink::Title);
-    title.put(end + 2, context.columns - end - 4, package->description, Ink::Comment);
+    i32 orderColumn = std::max(end + 2, context.columns - DeclarationRows::MARGIN - SORT_ORDERS_WIDTH);
+    title.put(end + 2, orderColumn - end - 4, package->description, Ink::Comment);
+    putSortOrders(title, orderColumn, this.order);
     this.addPackages(context, *package);
 
     DeclarationRows list(this.rows, context);
@@ -56,16 +58,12 @@ protected:
 private:
   void addPackages(PageContext& context, const Package& package)
   {
-    Row& counts = this.addRow();
-    std::String text = std::toString(counted(package.allFiles, "file"), "   ", counted(package.allLines, "line"));
-    i32 end = counts.put(DeclarationRows::MARGIN, 60, text, Ink::Dim);
-    putSortOrders(counts, end + 6, this.order);
     if (package.packages.empty())
       return;
 
     this.addEmpty();
     Row& heading = this.addRow(RowKind::Heading);
-    end = heading.put(DeclarationRows::TEXT_COLUMN, 30, "Packages", Ink::Title);
+    i32 end = heading.put(DeclarationRows::TEXT_COLUMN, 30, "Packages", Ink::Title);
     heading.put(end + 1, 10, std::toString(package.packages.size()), Ink::Dim);
     heading.putRight(0, DeclarationRows::LINES_WIDTH, "lines", Ink::Dim);
     std::Vector<const Package*> sorted;

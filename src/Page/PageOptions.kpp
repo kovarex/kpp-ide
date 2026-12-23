@@ -1,4 +1,6 @@
-// The choices in a page's second row.
+constexpr i32 SORT_ORDERS_WIDTH = 32;
+
+// The orders a page's lists can have, the chosen one marked.
 i32 putSortOrders(Row& row, i32 column, SortOrder chosen)
 {
   column = row.put(column, 10, "order:", Ink::Dim) + 1;

@@ -12,7 +12,8 @@ suite Pages
     PackagePage page("src");
     page.rebuild(this.context);
     std::String text = textOf(page);
-    check(has(text, "4 files"));
+    check(!has(text, "4 files"));
+    check(has(page.rows[0].str(), "order: file  largest first  name"));
     check(has(text, "Belt"));
     check(has(text, "Moves items along the ground."));
     check(has(text, "i32 main()"));
