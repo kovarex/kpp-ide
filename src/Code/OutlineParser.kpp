@@ -165,7 +165,7 @@ private:
     usize first = this.at;
     Declaration declaration;
     declaration.access = this.look() == "private" ? Access::Private : access;
-    usize head = this.skipPrefix();
+    usize head = this.skipPrefix(declaration);
     if (this.look() == "friend" && this.isFriendType() || this.word(first) == "template" && this.word(first + 1) != "<")
       this.at = this.afterStatement(this.at); // a friend class, an instantiation
     else if (this.look() == "public" || this.look() == "protected" || this.look() == "template")
@@ -193,16 +193,18 @@ private:
   }
 
   // A template's head, attributes and an audience; the index where the declaration's own words start.
-  usize skipPrefix()
+  usize skipPrefix(Declaration& declaration)
   {
     for (;;)
     {
       if (this.look() == "template" && this.look(1) == "<")
       {
+        usize start = this.at;
         usize after = this.afterAngle(this.at + 1);
         this.at = after == this.at + 1 ? after + 1 : after;
         if (this.look() == "requires")
           this.at = this.afterConstraint(this.at + 1);
+        declaration.templateHead = this.textOf(start, this.at); // (the last one is a member's own)
       }
       else if (this.look() == "[[")
         this.at = this.afterBracket(this.at);

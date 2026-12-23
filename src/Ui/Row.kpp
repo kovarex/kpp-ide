@@ -3,8 +3,8 @@ struct Row
 {
   RowKind kind = RowKind::Entry;
   std::Vector<Span> spans;
-  Action action;
-  Action second;        // of a click with Ctrl: shows the code here, where the click itself goes elsewhere
+  Action action;        // of Enter, and of a click when there is no code to show
+  Action second;        // shows the code here, where Enter goes elsewhere
   Place place;          // the declaration it shows
   CodePosition source;  // the line the editor opens
   i32 barColumn = -1;   // where its size's bar starts
@@ -19,6 +19,14 @@ struct Row
     if (this.second == Action::Tag::ToggleCode)
       return &this.second;
     return this.action == Action::Tag::ToggleCode ? &this.action : nullptr;
+  }
+
+  // What a click beside its links does; null for nothing.
+  const Action* clickAction() const
+  {
+    if (const Action* code = this.codeToggle())
+      return code;
+    return this.action == Action::Tag::None ? nullptr : &this.action;
   }
 
   // Puts text at a column, cut to a width; the column after it.

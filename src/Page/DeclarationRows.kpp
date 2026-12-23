@@ -1,8 +1,3 @@
-private bool isOf(const Declaration& declaration, DeclarationKind kind, Access access)
-{
-  return declaration.kind == kind && declaration.access == access;
-}
-
 // The rows of declarations: a list with a heading for each kind of them, each on one row, functions with their size and, when
 // opened, their code below them.
 class DeclarationRows
@@ -67,7 +62,7 @@ public:
       This::putSize(row, type.lineCount(), This::FULL_BAR_TYPE);
       This::putInside(row, u32(type.children.size()));
       row.put(This::KIND_COLUMN, This::KIND_WIDTH, This::kindName(type.kind), Ink::Keyword);
-      row.put(This::NAME_COLUMN, nameWidth, this.shownName(item), Ink::Type);
+      row.put(This::NAME_COLUMN, nameWidth, this.shownName(item), Ink::Type, Action::OpenPlace(this.placeOf(item)));
       row.second = Action::ToggleCode(this.placeOf(item));
       this.putComment(row, This::NAME_COLUMN + nameWidth + 2, type);
       this.addCode(item);
@@ -77,9 +72,8 @@ public:
   void addData()
   {
     this.addDataOf("Values", [](const Declaration& d) { return d.kind == DeclarationKind::Enumerator; });
-    this.addDataOf("Public data", [](const Declaration& d) { return isOf(d, DeclarationKind::Variable, Access::Public); });
-    this.addDataOf("Protected data", [](const Declaration& d) { return isOf(d, DeclarationKind::Variable, Access::Protected); });
-    this.addDataOf("Private data", [](const Declaration& d) { return isOf(d, DeclarationKind::Variable, Access::Private); });
+    this.addDataOf(false);
+    this.addDataOf(true);
   }
 
   void addAliases()
@@ -95,12 +89,8 @@ public:
       this.addFunctionsOf("Functions", [](const Declaration& d) { return d.kind == DeclarationKind::Function; });
       return;
     }
-    this.addFunctionsOf("Public methods",
-                        [](const Declaration& d) { return isOf(d, DeclarationKind::Function, Access::Public); });
-    this.addFunctionsOf("Protected methods",
-                        [](const Declaration& d) { return isOf(d, DeclarationKind::Function, Access::Protected); });
-    this.addFunctionsOf("Private methods",
-                        [](const Declaration& d) { return isOf(d, DeclarationKind::Function, Access::Private); });
+    this.addMethods(false);
+    this.addMethods(true);
   }
 
   // Only the names, for a narrow list: in the order of the page that has all about them.
@@ -113,10 +103,12 @@ public:
     if (!ofClass)
       this.addNamesOf("Functions", [](const Declaration& d) { return d.kind == DeclarationKind::Function; });
     this.addNamesOf("Values", [](const Declaration& d) { return d.kind == DeclarationKind::Enumerator; });
-    this.addNamesOf("Data", [](const Declaration& d) { return d.kind == DeclarationKind::Variable; });
+    this.addNamesOf("Data", [](const Declaration& d) { return d.kind == DeclarationKind::Variable && !d.isStatic; });
+    this.addNamesOf("Static data", [](const Declaration& d) { return d.kind == DeclarationKind::Variable && d.isStatic; });
     if (ofClass)
     {
-      this.addNamesOf("Methods", [](const Declaration& d) { return d.kind == DeclarationKind::Function; });
+      this.addNamesOf("Methods", [](const Declaration& d) { return d.kind == DeclarationKind::Function && !d.isStatic; });
+      this.addNamesOf("Static methods", [](const Declaration& d) { return d.kind == DeclarationKind::Function && d.isStatic; });
       this.addNamesOf("Types", isType);
     }
     this.addNamesOf("Aliases", [](const Declaration& d) { return d.kind == DeclarationKind::Alias; });
@@ -211,12 +203,15 @@ private:
 
   std::String shownName(const Item& item) const
   {
-    return item.name.empty() ? std::String("(unnamed)") : item.name.substr(this.nameStart(item));
+    if (item.name.empty())
+      return "(unnamed)";
+    return item.name.substr(this.nameStart(item)) + item.declaration->templateNames();
   }
 
   usize nameStart(const Item& item) const { return this.showPlaces ? 0 : item.name.size() - item.declaration->name.size(); }
 
-  std::Vector<Item> chosen(bool (*wanted)(const Declaration&)) const
+  template<typename Wanted>
+  std::Vector<Item> chosen(const Wanted& wanted) const
   {
     std::Vector<Item> result;
     for (const Item& item : this.items)
@@ -231,10 +226,36 @@ private:
   void putComment(Row& row, i32 column, const Declaration& declaration)
   {
     if (!declaration.comment.empty())
-      row.put(column, this.context.columns - column - This::MARGIN, declaration.comment, Ink::Comment);
+      row.put(column, this.roomFrom(column), declaration.comment, Ink::Comment);
   }
 
-  void addDataOf(std::StringView title, bool (*wanted)(const Declaration&))
+  i32 roomFrom(i32 column) const { return this.context.columns - column - This::MARGIN; }
+
+  void addDataOf(bool isStatic)
+  {
+    for (Access access : Access::values)
+      this.addDataOf(This::title(access, isStatic, "data"), [=](const Declaration& d)
+      {
+        return d.kind == DeclarationKind::Variable && d.access == access && d.isStatic == isStatic;
+      });
+  }
+
+  void addMethods(bool isStatic)
+  {
+    for (Access access : Access::values)
+      this.addFunctionsOf(This::title(access, isStatic, "methods"), [=](const Declaration& d)
+      {
+        return d.kind == DeclarationKind::Function && d.access == access && d.isStatic == isStatic;
+      });
+  }
+
+  static std::String title(Access access, bool isStatic, std::StringView what)
+  {
+    return std::toString(access, isStatic ? " static " : " ", what);
+  }
+
+  template<typename Wanted>
+  void addDataOf(std::StringView title, const Wanted& wanted)
   {
     std::Vector<Item> data = this.chosen(wanted);
     if (data.empty())
@@ -247,7 +268,7 @@ private:
       typeWidth = std::max(typeWidth, utf8::length(this.typeOf(*item.declaration)));
       nameWidth = std::max(nameWidth, utf8::length(item.declaration->nameAndRest()));
     }
-    typeWidth = std::min(typeWidth, 44);
+    typeWidth = std::min(typeWidth, 44); // a longer one is not cut: it moves what comes after it
     nameWidth = std::min(nameWidth, 56);
     for (const Item& item : data)
     {
@@ -258,10 +279,12 @@ private:
       i32 column = This::MARGIN;
       if (typeWidth > 0)
       {
-        CodeRows::putText(row, column, typeWidth, this.typeOf(declaration), this.context.program, row.source);
-        column += typeWidth + 2;
+        std::String type = this.typeOf(declaration);
+        i32 end = CodeRows::putText(row, column, this.roomFrom(column), type, this.context.program, row.source);
+        column = std::max(column + typeWidth, end) + 2;
       }
-      i32 end = CodeRows::putText(row, column, nameWidth, declaration.nameAndRest(), this.context.program, row.source);
+      i32 room = this.roomFrom(column);
+      i32 end = CodeRows::putText(row, column, room, declaration.nameAndRest(), this.context.program, row.source);
       if (this.showPlaces)
         row.put(std::max(end, column + nameWidth) + 2, 60, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);
       else
@@ -270,7 +293,8 @@ private:
     }
   }
 
-  void addNamesOf(std::StringView title, bool (*wanted)(const Declaration&))
+  template<typename Wanted>
+  void addNamesOf(std::StringView title, const Wanted& wanted)
   {
     std::Vector<Item> found = this.chosen(wanted);
     if (found.empty())
@@ -288,15 +312,14 @@ private:
     }
   }
 
-  // Where a click on data goes: to its type.
+  // Where Enter on data goes: to its type.
   Action definitionOf(const Item& item) const
   {
     const Declaration& declaration = *item.declaration;
     if (!declaration.children.empty())
       return Action::OpenPlace(this.placeOf(item));
-    const std::String& text = declaration.kind == DeclarationKind::Alias ? declaration.nameAndRest() : declaration.type;
-    usize start = declaration.kind == DeclarationKind::Alias ? declaration.name.size() : 0;
-    std::String type = CodeRows::firstType(text.substr(std::min(start, text.size())), this.context.program);
+    const std::String& text = declaration.kind == DeclarationKind::Alias ? declaration.rest : declaration.type;
+    std::String type = CodeRows::firstType(text, this.context.program);
     if (type.empty())
       return Action::None();
     return Action::GoToName(CodePosition{item.path, declaration.line, CodePosition::NOT_KNOWN, type});
@@ -323,7 +346,8 @@ private:
     return word != "*" && word != "&" && !isBuiltInType(word);
   }
 
-  void addFunctionsOf(std::StringView title, bool (*wanted)(const Declaration&))
+  template<typename Wanted>
+  void addFunctionsOf(std::StringView title, const Wanted& wanted)
   {
     std::Vector<Item> functions = this.chosen(wanted);
     if (functions.empty())
@@ -335,7 +359,7 @@ private:
       const Declaration& function = *item.declaration;
       Row& row = this.entry(item, Action::ToggleCode(this.placeOf(item)));
       This::putSize(row, function.lineCount(), This::FULL_BAR_FUNCTION);
-      i32 room = this.context.columns - This::TEXT_COLUMN - This::MARGIN;
+      i32 room = this.roomFrom(This::TEXT_COLUMN);
       i32 end = CodeRows::putText(row, This::TEXT_COLUMN, room, This::headOf(function), this.context.program, row.source);
       if (this.showPlaces)
         row.put(end + 2, this.context.columns - end - 2 - This::MARGIN, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);

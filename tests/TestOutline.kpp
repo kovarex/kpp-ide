@@ -29,6 +29,13 @@ suite Outline
           "Enum E : u8 1-5\nEnumerator One 3-3\nEnumerator Two = 5 3-3\nFunction isOne() const 4-4\n");
   }
 
+  test TemplateNames
+  {
+    check(outline("template<class T = std::Vector<i32>, u32 A = (1 > 0), typename... Args>\nclass B\n{\n};\n") ==
+          "Class B<T, A, Args...> 1-4\n");
+    check(outline("template<>\nclass B<i32>\n{\n};\n") == "Class B<i32> 1-4\n");
+  }
+
   test TemplateStartsAtItsHead
   {
     std::StringView text = "template<class T>\nrequires (sizeof(T) > 1)\nT twice(T value)\n{\n  return value * 2;\n}\n";

@@ -15,7 +15,7 @@ suite Pages
     check(!has(text, "4 files"));
     check(!has(text, "order:"));
     check(has(text, "Belt"));
-    check(has(text, "     34                  1  package Belt    "));
+    check(has(text, "     54                  2  package Belt    "));
     check(has(text, "     11                  2  package Entity\n"));
     check(has(text, "Moves items along the ground."));
     check(has(text, "i32 main()"));
@@ -30,9 +30,32 @@ suite Pages
     check(has(text, "Carries items from one place to the next. It is updated once a tick."));
     check(has(text, "std::Vector<i32>  items      from the front"));
     check(has(text, "Private data 2"));
+    check(has(text, "Public static data 1"));
     check(has(text, "Public methods 4"));
     check(has(text, "virtual void update() override  Moves every item on."));
     check(!has(text, "for (i32& item"));
+  }
+
+  test TemplateLooksLikeOne : PageFixture
+  {
+    OutlinePage page(Place{"src/Belt/Ring.kpp", "Ring"});
+    page.rebuild(this.context);
+    std::String text = textOf(page);
+    check(has(text, "template<class T, u32 SIZE = 8>\n"), text);
+    check(has(text, "class Ring\n"), text);
+    check(has(text, "void each<Call>(const Call& call)"), text);
+    check(has(text, "Public static methods 1"), text);
+    PackagePage package("src/Belt");
+    package.rebuild(this.context);
+    check(has(textOf(package), "class   Ring<T, SIZE>"), textOf(package));
+  }
+
+  test LongTypesAreNotCut : PageFixture
+  {
+    OutlinePage page(Place{"src/Belt/Ring.kpp"});
+    page.rebuild(this.context);
+    check(has(textOf(page), "Rings = std::Function<std::Vector<Ring<i32, 128>>(const std::Vector<Ring<i32, 128>>& rings)>\n"),
+          textOf(page));
   }
 
   test DataLeadsToItsType : PageFixture
@@ -45,6 +68,8 @@ suite Pages
     require(data->action == Action::Tag::GoToName);
     check(data->action[Action::Tag::GoToName].name == "Direction");
     require(data->codeToggle() != nullptr);
+    check(data->clickAction() == data->codeToggle()); // beside the type
+    check(data->spans[0].action == Action::Tag::GoToName);
     Action toggle = *data->codeToggle();
     usize closed = page.rows.size();
     page.act(toggle);

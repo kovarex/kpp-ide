@@ -25,7 +25,7 @@ class App
   static constexpr i32 WHEEL_ROWS = 3;
   static constexpr i32 SEARCH_COLUMNS = 34;
   static constexpr const char* HINT =
-    "click: go there   Ctrl+click: its code here   right click: uses   type: search   Backspace: back   Ctrl+E: edit   F9: theme";
+    "click a name: go there   beside it: its code   right click: uses   type: search   Tab: view   F9: theme";
 
 public:
   // The window is there already.
@@ -699,7 +699,7 @@ private:
         const Span* span = view->spanAt(row, page->codeShift, this.font, mouse);
         if (span && span->action != Action::Tag::None)
           return &span->action;
-        return row.action != Action::Tag::None ? &row.action : nullptr;
+        return row.clickAction();
       }
     return nullptr;
   }

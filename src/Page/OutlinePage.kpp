@@ -75,14 +75,19 @@ protected:
 private:
   void addHead(PageContext& context, const SourceFile& file, const Declaration* type, const std::String& size)
   {
+    i32 room = context.columns - 2 * DeclarationRows::MARGIN;
+    if (type && !type->templateHead.empty())
+    {
+      CodePosition position{file.path, type->line, CodePosition::NOT_KNOWN, type->name};
+      CodeRows::putText(this.addRow(), DeclarationRows::MARGIN, room, type->templateHead, context.program, position);
+    }
     Row& title = this.addRow(RowKind::Title);
     title.source = CodePosition{file.path, type ? type->line : 1};
     title.place = this.place;
-    i32 room = context.columns - 2 * DeclarationRows::MARGIN;
     if (type)
     {
       std::StringView kind = type->type.empty() ? DeclarationRows::kindName(type->kind) : std::StringView(type->type);
-      std::String head = std::toString(kind, " ", this.place.name, size, type->nameAndRest().substr(type->name.size()));
+      std::String head = std::toString(kind, " ", this.place.name, size, type->spacedRest());
       CodeRows::putText(title, DeclarationRows::MARGIN, room, head, context.program, title.source);
     }
     else

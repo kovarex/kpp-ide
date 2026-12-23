@@ -7,6 +7,7 @@ struct Declaration
   u32 line = 0;      // of its name; lines are from 1
   u32 firstLine = 0; // of its first word, a template's head included
   u32 lastLine = 0;
+  std::String templateHead; // `template<class T, u32 SIZE = 8>`, with what it requires
   std::String type;
   std::String name;
   std::String rest;
@@ -14,10 +15,55 @@ struct Declaration
   std::Vector<Declaration> children;
 
   // `(i32 x) const` follows the name directly, `= 0` and `: public Base` after a space.
-  std::String nameAndRest() const
+  std::String spacedRest() const
   {
     bool joined = this.rest.empty() || this.rest[0] == '(' || this.rest[0] == '[' || this.rest[0] == '<';
-    return this.name + (joined ? "" : " ") + this.rest;
+    return (joined ? "" : " ") + this.rest;
+  }
+
+  std::String nameAndRest() const { return this.name + this.templateNames() + this.spacedRest(); }
+
+  // The names of a template's parameters, `<T, SIZE>`; empty when it is none, and for a specialization, whose name has its
+  // arguments.
+  std::String templateNames() const
+  {
+    if (this.name.find('<') != std::String::npos && !this.name.starts_with("operator"))
+      return "";
+    SourceText source = SourceText::of(this.templateHead);
+    std::String result;
+    std::String name;
+    std::String dots;
+    i32 angles = 0;
+    i32 brackets = 0; // a `>` in them compares
+    bool isDefault = false;
+    for (const Token& token : source.tokens)
+    {
+      std::String word = source.text.substr(token.offset, token.length);
+      bool isOwn = angles == 1 && brackets == 0;
+      if (isOwn && (word == ">" || word == ","))
+      {
+        if (!name.empty())
+          result << (result.empty() ? "<" : ", ") << name << dots;
+        name.clear();
+        dots.clear();
+        isDefault = false;
+      }
+      if (word == "(" || word == "{" || word == "[")
+        ++brackets;
+      else if (word == ")" || word == "}" || word == "]")
+        --brackets;
+      else if (word == "<" && brackets == 0)
+        ++angles;
+      else if (word == ">" && brackets == 0 && --angles == 0)
+        break;
+      else if (isOwn && word == "=")
+        isDefault = true;
+      else if (isOwn && !isDefault && word[0] == '.')
+        dots = "...";
+      else if (isOwn && !isDefault && token.kind == TokenKind::Word)
+        name = word;
+    }
+    return result.empty() ? result : result + ">";
   }
 
   u32 lineCount() const { return this.lastLine - this.firstLine + 1; }

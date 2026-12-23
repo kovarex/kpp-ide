@@ -1,0 +1,20 @@
+using Rings = std::Function<std::Vector<Ring<i32, 128>>(const std::Vector<Ring<i32, 128>>& rings)>;
+
+// The last items that went by.
+template<class T, u32 SIZE = 8>
+class Ring
+{
+  T items[SIZE];
+  u32 next = 0;
+
+public:
+  void add(const T& item) { this.items[this.next++ % SIZE] = item; }
+  static u32 capacity() { return SIZE; }
+
+  template<typename Call>
+  void each(const Call& call) const
+  {
+    for (const T& item : this.items)
+      call(item);
+  }
+};

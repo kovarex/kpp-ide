@@ -41,7 +41,7 @@ protected:
     i32 ownerWidth = 0;
     for (const Symbol& symbol : found)
     {
-      nameWidth = std::max(nameWidth, utf8::length(symbol.declaration->name));
+      nameWidth = std::max(nameWidth, utf8::length(symbol.declaration->name + symbol.declaration->templateNames()));
       ownerWidth = std::max(ownerWidth, symbol.owner ? utf8::length(symbol.owner->name) : 0);
     }
     nameWidth = std::min(nameWidth, 44);
@@ -55,7 +55,8 @@ protected:
       i32 column = DeclarationRows::MARGIN;
       row.put(column, 9, DeclarationRows::kindName(declaration.kind), Ink::Keyword);
       column += 10;
-      row.put(column, nameWidth, declaration.name, declaration.kind.isType() ? Ink::Type : Ink::Text);
+      std::String name = declaration.name + declaration.templateNames();
+      row.put(column, nameWidth, name, declaration.kind.isType() ? Ink::Type : Ink::Text);
       column += nameWidth + 2;
       if (symbol.owner)
         row.put(column, ownerWidth, symbol.owner->name, Ink::Type);
