@@ -1,1 +1,6 @@
-enum class RowKind : u8 { Entry, Title, Heading, Code, Empty };
+enum class RowKind : u8
+{
+  { Entry, Title, Heading, Subheading, Code, Empty }
+
+  bool isBetweenEntries() const { return this == Heading || this == Subheading || this == Empty; }
+};

@@ -31,10 +31,10 @@ suite Pages
     check(!has(text, "lines"), text);
     check(has(text, "Carries items from one place to the next. It is updated once a tick."));
     check(has(text, "std::Vector<i32> items  from the front"));
-    check(has(text, "  Private data\n"));
-    check(has(text, "  Public static data\n"));
-    check(has(text, "  Public methods\n"));
-    check(has(text, "\n  virtual void update() override  Moves every item on."));
+    check(has(text, "  Data\n  private\n    std::Vector<i32> items"), text);
+    check(has(text, "\n\n  public static\n    constexpr i32 CAPACITY = 8\n"), text);
+    check(has(text, "  Methods\n    Belt(i32 speed)\n"), text); // all of them are public
+    check(has(text, "\n    virtual void update() override  Moves every item on."));
     check(!has(text, "for (i32& item"));
   }
 
@@ -46,7 +46,7 @@ suite Pages
     check(has(text, "template<class T, u32 SIZE = 8>\n"), text);
     check(has(text, "class Ring\n"), text);
     check(has(text, "void each<Call>(const Call& call)"), text);
-    check(has(text, "  Public static methods\n"), text);
+    check(has(text, "\n  public static\n"), text);
     PackagePage package("src/Belt");
     package.rebuild(this.context);
     check(has(textOf(package), "class   Ring<T, SIZE>"), textOf(package));

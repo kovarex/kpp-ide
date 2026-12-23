@@ -77,9 +77,10 @@ private:
     }
     DeclarationRows list(this.rows, context);
     list.byName = true;
+    list.showPlaces = true; // names with their namespaces
     for (const SourceFile* file : package.files)
       list.add(file->declarations, file->path, "");
-    list.addNames(false);
+    list.addNames();
     this.mark();
   }
 
@@ -90,7 +91,8 @@ private:
     this.addTitle(context, name, Action::OpenPlace(place));
     DeclarationRows list(this.rows, context);
     list.add(type->children, file.path, name);
-    list.addNames(true);
+    list.ofClass = true;
+    list.addNames();
     this.mark();
   }
 

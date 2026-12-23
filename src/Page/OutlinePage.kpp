@@ -62,12 +62,12 @@ protected:
     list.open = &this.open;
     list.layout = std::move(layout);
     list.add(declarations, file->path, this.place.name);
-    bool ofClass = type && type->kind.isType();
-    if (!ofClass)
+    list.ofClass = type && type->kind.isType();
+    if (!list.ofClass)
       list.addTypes();
     list.addData();
-    list.addFunctions(ofClass);
-    if (ofClass)
+    list.addFunctions();
+    if (list.ofClass)
       list.addTypes();
     list.addAliases();
   }

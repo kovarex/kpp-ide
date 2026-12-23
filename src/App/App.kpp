@@ -652,7 +652,7 @@ private:
     i32 from = isShown ? page.selected : step > 0 ? page.scroll - 1 : page.scroll + visible; // it starts at what is shown
     i32 row = std::clamp(from + step, 0, last);
     i32 direction = step < 0 ? -1 : 1;
-    while (row > 0 && row < last && (page.rows[row].kind == RowKind::Empty || page.rows[row].kind == RowKind::Heading))
+    while (row > 0 && row < last && page.rows[row].kind.isBetweenEntries())
       row += direction;
     page.selected = row;
     this.scrollTo(page, this.pageView, row);

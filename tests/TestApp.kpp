@@ -61,7 +61,7 @@ suite Window
   test TooltipShowsWhatIsInside : AppFixture
   {
     std::String type = tooltipOf(*this.app, Action::GoToName(CodePosition{"src/Main.kpp", 3, CodePosition::NOT_KNOWN, "Belt"}));
-    check(has(type, "Private data"), type);
+    check(has(type, "  Data\n  private\n"), type);
     std::String method = tooltipOf(*this.app, Action::ToggleCode(Place{"src/Belt/Belt.kpp", "Belt::update"}));
     check(has(method, "for (i32& item : this.items)"), method);
     check(tooltipOf(*this.app, Action::ToggleCode(Place{"src/Belt/Belt.kpp", "Belt::speed"})).empty());

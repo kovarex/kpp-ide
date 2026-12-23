@@ -9,8 +9,8 @@ dropped on the window is opened instead.
 - **A package** lists the packages in it and its types, each with two numbers: how many lines it has, and how
   many things are directly inside it (packages and types in a package; data, methods and types in a class). A `README.md` in a
   package's folder gives its description.
-- **A class** reads as a header does: its data with types, defaults and comments, then its methods, the
-  static ones after the others. A click on a method opens its code in place, another closes it. Space shows the code of the whole
+- **A class** reads as a header does: its data with types, defaults and comments, then its methods, each with the public,
+  protected and private ones apart, and the static ones after the others. A click on a method opens its code in place, another closes it. Space shows the code of the whole
   class, and the overview again.
 - **On top** is the way to what is shown: packages, classes, inner classes and the method being read, each a link. The file is
   there too when it has more than the class it is named after.

@@ -25,6 +25,7 @@ public:
 
   bool byName = false;                   // instead of the order in the file
   bool showPlaces = false;               // the file of each, for declarations of several files
+  bool ofClass = false;                  // the members of a class: in sections, each with its public and private ones
   bool showSizes = false;                // how long types are and how much is in them
   std::Optional<Layout> layout;          // of the class whose data they are, to show their sizes
   std::Vector<Place>* open = nullptr;    // those whose code is shown
@@ -48,9 +49,9 @@ public:
     std::Vector<Item> types = this.chosen([](const Declaration& d) { return d.kind.isScope(); });
     if (types.empty())
       return;
-    i32 kindColumn = this.showSizes ? This::KIND_COLUMN : This::MARGIN;
+    i32 kindColumn = this.showSizes ? This::KIND_COLUMN : this.textColumn();
     i32 nameColumn = kindColumn + This::KIND_WIDTH + 1;
-    Row& heading = This::addHeading(this.rows, "Types", kindColumn);
+    Row& heading = This::addHeading(this.rows, "Types", this.showSizes ? kindColumn : This::MARGIN);
     if (this.showSizes)
       This::putSizeHeads(heading);
     i32 nameWidth = 12;
@@ -77,8 +78,11 @@ public:
   void addData()
   {
     this.addDataOf("Values", [](const Declaration& d) { return d.kind == DeclarationKind::Enumerator; });
-    this.addDataOf(false);
-    this.addDataOf(true);
+    const auto isData = [](const Declaration& d) { return d.kind == DeclarationKind::Variable; };
+    if (this.ofClass)
+      this.addSection("Data", isData, [&](const std::Vector<Item>& data) { this.addDataRows(data); });
+    else
+      this.addDataOf("Data", isData);
   }
 
   void addAliases()
@@ -86,31 +90,29 @@ public:
     this.addDataOf("Aliases", [](const Declaration& d) { return d.kind == DeclarationKind::Alias; });
   }
 
-  void addFunctions(bool ofClass)
+  void addFunctions()
   {
     this.addFunctionsOf("Tests", [](const Declaration& d) { return d.kind == DeclarationKind::Test; });
-    if (!ofClass)
-    {
-      this.addFunctionsOf("Functions", [](const Declaration& d) { return d.kind == DeclarationKind::Function; });
-      return;
-    }
-    this.addMethods(false);
-    this.addMethods(true);
+    const auto isFunction = [](const Declaration& d) { return d.kind == DeclarationKind::Function; };
+    if (this.ofClass)
+      this.addSection("Methods", isFunction, [&](const std::Vector<Item>& methods) { this.addFunctionRows(methods); });
+    else
+      this.addFunctionsOf("Functions", isFunction);
   }
 
   // Only the names, for a narrow list: in the order of the page that has all about them.
-  void addNames(bool ofClass)
+  void addNames()
   {
     const auto isType = [](const Declaration& d) { return d.kind.isScope(); };
-    if (!ofClass)
+    if (!this.ofClass)
       this.addNamesOf("Types", isType);
     this.addNamesOf("Tests", [](const Declaration& d) { return d.kind == DeclarationKind::Test; });
-    if (!ofClass)
+    if (!this.ofClass)
       this.addNamesOf("Functions", [](const Declaration& d) { return d.kind == DeclarationKind::Function; });
     this.addNamesOf("Values", [](const Declaration& d) { return d.kind == DeclarationKind::Enumerator; });
     this.addNamesOf("Data", [](const Declaration& d) { return d.kind == DeclarationKind::Variable && !d.isStatic; });
     this.addNamesOf("Static data", [](const Declaration& d) { return d.kind == DeclarationKind::Variable && d.isStatic; });
-    if (ofClass)
+    if (this.ofClass)
     {
       this.addNamesOf("Methods", [](const Declaration& d) { return d.kind == DeclarationKind::Function && !d.isStatic; });
       this.addNamesOf("Static methods", [](const Declaration& d) { return d.kind == DeclarationKind::Function && d.isStatic; });
@@ -225,7 +227,7 @@ private:
         result.push_back(item);
     if (this.byName)
       std::stableSort(result.begin(), result.end(),
-                      [](const Item& a, const Item& b) { return isBeforeByName(a.declaration->name, b.declaration->name); });
+                      [](const Item& a, const Item& b) { return isBeforeByName(a.name, b.name); });
     return result;
   }
 
@@ -237,27 +239,54 @@ private:
 
   i32 roomFrom(i32 column) const { return this.context.columns - column - This::MARGIN; }
 
-  void addDataOf(bool isStatic)
+  // The column of data and functions: a class's are inside its sections.
+  i32 textColumn() const { return This::MARGIN + (this.ofClass ? 2 : 0); }
+
+  // The members of one kind, in groups: public, protected and private ones, then the static ones. Only public ones need no group.
+  template<typename Wanted, typename AddRows>
+  void addSection(std::StringView title, const Wanted& wanted, const AddRows& addRows)
   {
-    for (Access access : Access::values)
-      this.addDataOf(This::title(access, isStatic, "data"), [=](const Declaration& d)
+    std::Vector<Item> all = this.chosen(wanted);
+    if (all.empty())
+      return;
+    This::addHeading(this.rows, title, This::MARGIN);
+    bool isFirst = true;
+    for (bool isStatic : {false, true})
+      for (Access access : Access::values)
       {
-        return d.kind == DeclarationKind::Variable && d.access == access && d.isStatic == isStatic;
-      });
+        std::Vector<Item> group;
+        for (const Item& item : all)
+          if (item.declaration->isStatic == isStatic && item.declaration->access == access)
+            group.push_back(item);
+        if (group.empty())
+          continue;
+        bool isAll = group.size() == all.size();
+        if (!isAll || isStatic || access != Access::Public)
+          this.addSubheading(std::toString(This::keywordOf(access), isStatic ? " static" : ""), isFirst);
+        addRows(group);
+        isFirst = false;
+      }
   }
 
-  void addMethods(bool isStatic)
+  void addSubheading(std::StringView text, bool isFirst)
   {
-    for (Access access : Access::values)
-      this.addFunctionsOf(This::title(access, isStatic, "methods"), [=](const Declaration& d)
-      {
-        return d.kind == DeclarationKind::Function && d.access == access && d.isStatic == isStatic;
-      });
+    if (!isFirst && this.rows.back().kind != RowKind::Empty)
+      this.rows.push_back(Row{RowKind::Empty});
+    this.rows.push_back(Row{RowKind::Subheading});
+    this.rows.back().put(This::MARGIN, 30, text, Ink::Dim);
   }
 
-  static std::String title(Access access, bool isStatic, std::StringView what)
+  static std::StringView keywordOf(Access access)
   {
-    return std::toString(access, isStatic ? " static " : " ", what);
+    switch (access)
+    {
+      case Access::Public:
+        return "public";
+      case Access::Protected:
+        return "protected";
+      case Access::Private:
+        return "private";
+    }
   }
 
   template<typename Wanted>
@@ -267,13 +296,18 @@ private:
     if (data.empty())
       return;
     This::addHeading(this.rows, title, This::MARGIN);
+    this.addDataRows(data);
+  }
+
+  void addDataRows(const std::Vector<Item>& data)
+  {
     for (const Item& item : data)
     {
       const Declaration& declaration = *item.declaration;
       Place place = this.placeOf(item);
       Row& row = this.entry(item, this.definitionOf(item));
       row.second = Action::ToggleCode(place);
-      i32 column = This::MARGIN;
+      i32 column = this.textColumn();
       if (std::String type = this.typeOf(declaration); !type.empty())
         column = CodeRows::putText(row, column, this.roomFrom(column), type, this.context.program, row.source) + 1;
       i32 room = this.roomFrom(column);
@@ -321,10 +355,11 @@ private:
   {
     if (declaration.kind == DeclarationKind::Alias || declaration.kind == DeclarationKind::Enumerator)
       return "";
+    std::String type = this.withoutStatic(declaration);
     if (!this.layout || !This::hasOwnSize(declaration.type))
-      return declaration.type;
+      return type;
     auto size = this.layout->fields.find(declaration.name);
-    return size == this.layout->fields.end() ? declaration.type : std::toString(declaration.type, "[", size->second, "]");
+    return size == this.layout->fields.end() ? type : std::toString(type, "[", size->second, "]");
   }
 
   // Not for numbers, pointers and references: everyone knows theirs.
@@ -345,12 +380,17 @@ private:
     if (functions.empty())
       return;
     This::addHeading(this.rows, title, This::MARGIN);
+    this.addFunctionRows(functions);
+  }
+
+  void addFunctionRows(const std::Vector<Item>& functions)
+  {
+    i32 column = this.textColumn();
     for (const Item& item : functions)
     {
       const Declaration& function = *item.declaration;
       Row& row = this.entry(item, Action::ToggleCode(this.placeOf(item)));
-      i32 room = this.roomFrom(This::MARGIN);
-      i32 end = CodeRows::putText(row, This::MARGIN, room, This::headOf(function), this.context.program, row.source);
+      i32 end = CodeRows::putText(row, column, this.roomFrom(column), this.headOf(function), this.context.program, row.source);
       if (this.showPlaces)
         This::putFile(row, end + 2, this.context.columns, row.source);
       else
@@ -359,13 +399,25 @@ private:
     }
   }
 
-  static std::String headOf(const Declaration& function)
+  // The type; the group of a class's static members says already that they are.
+  std::String withoutStatic(const Declaration& declaration) const
+  {
+    std::String result = declaration.type;
+    usize at = result.find("static");
+    if (!this.ofClass || !declaration.isStatic || at == std::String::npos)
+      return result;
+    usize end = result.find_first_not_of(" ", at + 6);
+    result.erase(at, end == std::String::npos ? end : end - at);
+    return result;
+  }
+
+  std::String headOf(const Declaration& function) const
   {
     std::String result;
     if (function.kind == DeclarationKind::Test)
       result << "test ";
-    else if (!function.type.empty())
-      result << function.type << " ";
+    else if (std::String type = this.withoutStatic(function); !type.empty())
+      result << type << " ";
     result << function.nameAndRest();
     return result;
   }

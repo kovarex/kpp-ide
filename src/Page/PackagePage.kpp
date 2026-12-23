@@ -45,7 +45,7 @@ protected:
       list.add(file->declarations, file->path, "");
     }
     list.addTypes();
-    list.addFunctions(false);
+    list.addFunctions();
     list.addData();
     list.addAliases();
   }
