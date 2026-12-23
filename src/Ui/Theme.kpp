@@ -1,0 +1,66 @@
+private Color rgb(u32 value) { return Color{u8(value >> 16), u8(value >> 8), u8(value), 255}; }
+
+struct Theme
+{
+  Color background;
+  Color side;     // the tree, the top and the bottom line
+  Color code;     // behind a function's code opened in a list
+  Color selected;
+  Color hovered;
+  Color bar;
+  Color line;
+  Color text;
+  Color dim;
+  Color title;
+  Color keyword;
+  Color type;
+  Color function;
+  Color string;
+  Color number;
+  Color comment;
+  Color link;
+  Color chosen;
+
+  static Theme dark()
+  {
+    return Theme{rgb(0x1E1F22), rgb(0x26282C), rgb(0x26282C), rgb(0x2F4562), rgb(0x2B2D31), rgb(0x6B7A90),
+                 rgb(0x3A3D43), rgb(0xD4D6DB), rgb(0x8A8F99), rgb(0xFFFFFF), rgb(0x7FA8E8), rgb(0x5FC6B2),
+                 rgb(0xE0CF98), rgb(0xCF9A7B), rgb(0xAEC99C), rgb(0x7F9A78), rgb(0x8DB8F5), rgb(0xFFFFFF)};
+  }
+
+  static Theme light()
+  {
+    return Theme{rgb(0xFFFFFF), rgb(0xF2F3F5), rgb(0xF5F6F8), rgb(0xCFE2FA), rgb(0xEEF1F5), rgb(0x93A3B8),
+                 rgb(0xD5D8DD), rgb(0x1F2328), rgb(0x6A717C), rgb(0x000000), rgb(0x1748B5), rgb(0x0F7562),
+                 rgb(0x74531F), rgb(0xA31515), rgb(0x2E6B1F), rgb(0x4C7A45), rgb(0x1A5FC4), rgb(0x000000)};
+  }
+
+  Color of(Ink ink) const
+  {
+    switch (ink)
+    {
+      case Ink::Text:
+        return this.text;
+      case Ink::Dim:
+        return this.dim;
+      case Ink::Title:
+        return this.title;
+      case Ink::Keyword:
+        return this.keyword;
+      case Ink::Type:
+        return this.type;
+      case Ink::Function:
+        return this.function;
+      case Ink::String:
+        return this.string;
+      case Ink::Number:
+        return this.number;
+      case Ink::Comment:
+        return this.comment;
+      case Ink::Link:
+        return this.link;
+      case Ink::Chosen:
+        return this.chosen;
+    }
+  }
+};

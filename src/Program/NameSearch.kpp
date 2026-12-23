@@ -1,0 +1,102 @@
+// The declarations whose names match what was typed: the same name first, then its start, a part of it, and its letters in
+// order at the starts of words (`tlm` is TransportLineManager); types before functions, functions before data.
+class NameSearch
+{
+  struct Match
+  {
+    i32 score = 0;
+    const Symbol* symbol = nullptr;
+  };
+
+public:
+  static std::Vector<Symbol> find(const Program& program, std::StringView query, usize limit)
+  {
+    std::String owner;
+    std::String name;
+    usize colons = query.rfind("::");
+    if (colons != std::StringView::npos)
+      owner = This::lower(query.substr(0, colons));
+    name = This::lower(colons == std::StringView::npos ? query : query.substr(colons + 2));
+
+    std::Vector<Match> matches;
+    for (const Symbol& symbol : program.getSymbols())
+    {
+      if (!owner.empty() && !(symbol.owner && This::lower(symbol.owner->name).find(owner) != std::String::npos))
+        continue;
+      if (i32 score = This::score(symbol, name); score > 0)
+        matches.push_back(Match{score, &symbol});
+    }
+    usize count = std::min(limit, matches.size());
+    std::partialSort(matches.begin(), matches.begin() + count, matches.end(), [](const Match& a, const Match& b)
+    {
+      if (a.score != b.score)
+        return a.score > b.score;
+      const std::String& first = a.symbol->declaration->name;
+      const std::String& second = b.symbol->declaration->name;
+      if (first.size() != second.size())
+        return first.size() < second.size();
+      if (first != second)
+        return first < second;
+      return a.symbol->file->path < b.symbol->file->path;
+    });
+    std::Vector<Symbol> result;
+    for (usize i = 0; i < count; ++i)
+      result.push_back(*matches[i].symbol);
+    return result;
+  }
+
+  static std::Vector<Symbol> named(const Program& program, std::StringView name)
+  {
+    std::Vector<Symbol> result;
+    for (const Symbol& symbol : program.getSymbols())
+      if (symbol.declaration->name == name)
+        result.push_back(symbol);
+    return result;
+  }
+
+  static std::String lower(std::StringView text)
+  {
+    std::String result = std::String(text);
+    for (char& c : result)
+      c = toLower(c);
+    return result;
+  }
+
+  static i32 score(const Symbol& symbol, const std::String& query)
+  {
+    const std::String& name = symbol.declaration->name;
+    i32 kind = symbol.declaration->kind.isType() ? 3 : symbol.declaration->kind.isFunction() ? 2 : 1;
+    if (query.empty())
+      return symbol.declaration->kind.isType() ? 1 : 0;
+    if (name.size() < query.size())
+      return 0;
+    for (usize at = 0; at + query.size() <= name.size(); ++at)
+    {
+      usize same = 0;
+      while (same < query.size() && toLower(name[at + same]) == query[same])
+        ++same;
+      if (same == query.size())
+        return (at == 0 ? name.size() == query.size() ? 40 : 30 : 20) + kind;
+    }
+    return This::isInitials(name, query) ? 10 + kind : 0;
+  }
+
+  // Each letter of the query starts a word of the name or follows the letter before it.
+  static bool isInitials(const std::String& name, const std::String& query)
+  {
+    usize matched = 0;
+    bool follows = true;
+    for (usize i = 0; i < name.size() && matched < query.size(); ++i)
+    {
+      bool starts = i == 0 || name[i] >= 'A' && name[i] <= 'Z' || name[i - 1] == '_';
+      if (toLower(name[i]) == query[matched] && (starts || follows))
+      {
+        ++matched;
+        follows = true;
+      }
+      else
+        follows = false;
+    }
+    return matched == query.size();
+  }
+};

@@ -1,0 +1,79 @@
+// A font whose characters are all as wide, drawn at whole pixels as it was rasterized, so that text is sharp.
+class MonoFont
+{
+  Font font{};
+  std::HashMap<u32, i32> glyphs; // a character's place in the font
+  i32 size = 0;
+  i32 width = 1;
+  i32 height = 1;
+
+  static constexpr std::Pair<i32, i32> CHARACTERS[] = {
+    {0x20, 0x7E}, {0xA0, 0x24F}, {0x370, 0x3FF}, {0x400, 0x4FF}, {0x2010, 0x2026}, {0x20AC, 0x20AC}, {0x2190, 0x2193},
+    {0x2200, 0x2265}
+  };
+
+public:
+  MonoFont() = default;
+  MonoFont(const MonoFont&) = delete;
+  ~MonoFont() { this.unload(); }
+  i32 getSize() const { return this.size; }
+  i32 getWidth() const { return this.width; }
+  i32 getHeight() const { return this.height; } // of a row
+
+  // The first of the files that is there; raylib's own font when none is.
+  void load(const std::Vector<std::filesystem::path>& files, i32 size)
+  {
+    this.unload();
+    this.size = size;
+    std::Vector<i32> characters;
+    for (auto [first, last] : This::CHARACTERS)
+      for (i32 character = first; character <= last; ++character)
+        characters.push_back(character);
+    for (const std::filesystem::path& file : files)
+    {
+      std::ErrorCode error;
+      if (!std::filesystem::exists(file, error))
+        continue;
+      this.font = LoadFontEx(file.u8string().c_str(), size, characters.data(), i32(characters.size()));
+      if (this.font.texture.id != 0)
+        break;
+    }
+    if (this.font.texture.id == 0)
+      this.font = GetFontDefault();
+    SetTextureFilter(this.font.texture, TEXTURE_FILTER_POINT);
+    this.glyphs.clear();
+    for (i32 i = 0; i < this.font.glyphCount; ++i)
+      this.glyphs[u32(this.font.glyphs[i].value)] = i;
+    this.width = std::max(1, this.font.glyphs[this.glyphs['M']].advanceX);
+    this.height = size + std::max(2, size / 4);
+  }
+
+  void draw(std::StringView text, i32 x, i32 y, Color color) const
+  {
+    y += (this.height - this.size) / 2;
+    for (usize at = 0; at < text.size();)
+    {
+      usize length = 1;
+      u32 character = utf8::decode(text, at, length);
+      at += length;
+      auto found = this.glyphs.find(character);
+      if (found == this.glyphs.end())
+        found = this.glyphs.find('?');
+      if (character != ' ' && found != this.glyphs.end())
+      {
+        const GlyphInfo& glyph = this.font.glyphs[found->second];
+        DrawTextureRec(this.font.texture, this.font.recs[found->second], Vector2{f32(x + glyph.offsetX), f32(y + glyph.offsetY)},
+                       color);
+      }
+      x += this.width;
+    }
+  }
+
+private:
+  void unload()
+  {
+    if (this.font.texture.id != 0 && this.font.texture.id != GetFontDefault().texture.id)
+      UnloadFont(this.font);
+    this.font = Font{};
+  }
+};

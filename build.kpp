@@ -1,0 +1,41 @@
+// kpp-ide, built by kpp (https://github.com/kovarex/kpp/blob/master/docs/build.md): `kpp release` in this folder builds
+// build/release/kpp-ide, `kpp --test` runs the tests. src/ is the program and tests/ its tests; raylib (libraries/raylib, 5.5:
+// the window, input and drawing through GLFW and OpenGL 3.3) stays C.
+void build(Project& project)
+{
+  CLibrary& raylib = project.cLibrary("raylib");
+  for (std::StringView file : {"rcore.c", "rshapes.c", "rtextures.c", "rtext.c", "utils.c", "rglfw.c"})
+    raylib.source(std::toString("libraries/raylib/", file));
+  raylib.include("libraries/raylib");
+  raylib.include("libraries/raylib/external/glfw/include");
+  for (std::StringView define : {"PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"})
+    raylib.define(define);
+  raylib.define("_CRT_SECURE_NO_WARNINGS", Platform::Windows);
+  raylib.define("_GLFW_X11", Platform::Linux); // (Wayland desktops run it through XWayland)
+
+  project.cInclude("libraries/raylib");
+  project.cInclude("libraries/raylib/external/glfw/include");
+  project.cInclude("libraries/imports");
+  project.use("json");
+
+  Executable& program = project.executable("kpp-ide", {"src"});
+  Executable& tests = project.executable("kpp-ide-tests", {"src", "tests"});
+  tests.config("tests", true);
+  tests.exclude("src/Main.kpp");
+  for (Executable* executable : {&program, &tests})
+  {
+    executable->link("raylib");
+    for (std::StringView library : {"opengl32", "gdi32", "winmm", "user32", "shell32", "kernel32"})
+      executable->systemLibrary(library, Platform::Windows);
+    for (std::StringView library : {"m", "dl", "rt", "pthread"})
+      executable->systemLibrary(library, Platform::Linux);
+  }
+}
+
+void configure(Cell& cell)
+{
+  // No console window beside it on Windows.
+  if (cell.platform == Platform::Windows && cell.target.name == "kpp-ide" && cell.configuration.name == "release")
+    for (std::StringView option : {"--subsystem", "windows"})
+      cell.target.argument(option);
+}

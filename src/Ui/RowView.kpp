@@ -1,0 +1,116 @@
+// A part of the window that shows rows, one under another.
+struct RowView
+{
+  i32 x = 0;
+  i32 y = 0;
+  i32 width = 0;
+  i32 height = 0;
+
+  static constexpr i32 PADDING = 6;
+  static constexpr i32 SCROLL_BAR = 12;
+
+  i32 columns(const MonoFont& font) const
+  {
+    return std::max(20, (this.width - 2 * This::PADDING - This::SCROLL_BAR) / font.getWidth());
+  }
+
+  i32 visibleRows(const MonoFont& font) const { return std::max(1, this.height / font.getHeight()); }
+
+  bool contains(Vector2 point) const
+  {
+    return point.x >= f32(this.x) && point.x < f32(this.x + this.width) && point.y >= f32(this.y) &&
+           point.y < f32(this.y + this.height);
+  }
+
+  // -1 below the last one.
+  i32 rowAt(const Page& page, const MonoFont& font, Vector2 point) const
+  {
+    i32 row = page.scroll + (i32(point.y) - this.y) / font.getHeight();
+    return this.contains(point) && row < i32(page.rows.size()) ? row : -1;
+  }
+
+  const Span* spanAt(const Row& row, i32 shift, const MonoFont& font, Vector2 point) const
+  {
+    i32 column = (i32(point.x) - this.x - This::PADDING) / font.getWidth() + (row.kind == RowKind::Code ? shift : 0);
+    for (const Span& span : row.spans)
+      if (column >= span.column && column < span.column + span.width)
+        return &span;
+    return nullptr;
+  }
+
+  void clampScroll(Page& page, const MonoFont& font) const
+  {
+    page.scroll = std::clamp(page.scroll, 0, std::max(0, i32(page.rows.size()) - this.visibleRows(font)));
+  }
+
+  void draw(const Page& page, const MonoFont& font, const Theme& theme, Vector2 mouse) const
+  {
+    BeginScissorMode(this.x, this.y, this.width, this.height);
+    i32 hovered = this.rowAt(page, font, mouse);
+    for (i32 i = 0; i <= this.visibleRows(font) && page.scroll + i < i32(page.rows.size()); ++i)
+    {
+      i32 index = page.scroll + i;
+      this.drawRow(page.rows[index], this.y + i * font.getHeight(), page.codeShift, font, theme, index == page.selected,
+                   index == hovered, mouse);
+    }
+    this.drawScrollBar(page, font, theme);
+    EndScissorMode();
+  }
+
+  void drawRow(const Row& row, i32 y, i32 shift, const MonoFont& font, const Theme& theme, bool selected, bool hovered,
+               Vector2 mouse) const
+  {
+    i32 height = font.getHeight();
+    if (selected)
+      DrawRectangle(this.x, y, this.width, height, theme.selected);
+    else if (row.kind == RowKind::Code || row.open)
+      DrawRectangle(this.x, y, this.width, height, theme.code);
+    else if (hovered && row.action != Action::Tag::None)
+      DrawRectangle(this.x, y, this.width, height, theme.hovered);
+    if (row.kind == RowKind::Heading)
+      DrawRectangle(this.x + This::PADDING, y + height - 1, this.width - 2 * This::PADDING - This::SCROLL_BAR, 1, theme.line);
+    if (row.barColumn >= 0)
+    {
+      i32 barHeight = std::max(3, height / 3);
+      i32 barWidth = std::max(1, i32(row.bar * f32(Row::BAR_WIDTH * font.getWidth())));
+      DrawRectangle(this.x + This::PADDING + row.barColumn * font.getWidth(), y + (height - barHeight) / 2, barWidth, barHeight,
+                    theme.bar);
+    }
+    if (row.kind != RowKind::Code)
+      shift = 0;
+    const Span* under = hovered ? this.spanAt(row, shift, font, mouse) : nullptr;
+    for (const Span& span : row.spans)
+    {
+      i32 column = span.column - shift;
+      if (column + span.width <= 0)
+        continue;
+      i32 x = this.x + This::PADDING + column * font.getWidth();
+      Color color = theme.of(span.ink);
+      font.draw(span.text, x, y, color);
+      if (&span == under && span.action != Action::Tag::None || span.ink == Ink::Chosen)
+        DrawRectangle(x, y + height - 2, span.width * font.getWidth(), 1, color);
+    }
+  }
+
+  // Where the scroll bar's thumb is, from the view's top; no height when everything is shown.
+  std::Pair<i32, i32> thumb(const Page& page, const MonoFont& font) const
+  {
+    i32 rows = i32(page.rows.size());
+    i32 visible = this.visibleRows(font);
+    if (rows <= visible)
+      return {0, 0};
+    i32 size = std::max(24, i32(i64(this.height) * visible / rows));
+    return {i32(i64(this.height - size) * page.scroll / (rows - visible)), size};
+  }
+
+  bool isOnScrollBar(Vector2 point) const
+  {
+    return this.contains(point) && point.x >= f32(this.x + this.width - This::SCROLL_BAR);
+  }
+
+  void drawScrollBar(const Page& page, const MonoFont& font, const Theme& theme) const
+  {
+    if (auto [top, size] = this.thumb(page, font); size > 0)
+      DrawRectangle(this.x + this.width - This::SCROLL_BAR + 3, this.y + top, This::SCROLL_BAR - 5, size, theme.bar);
+  }
+};

@@ -1,0 +1,65 @@
+suite Outline
+{
+  std::String outline(std::StringView text)
+  {
+    std::String result;
+    addLines(result, OutlineParser(text).parse());
+    return result;
+  }
+
+  void addLines(std::String& out, const std::Vector<Declaration>& declarations)
+  {
+    for (const Declaration& declaration : declarations)
+    {
+      out << declaration.kind << " " << declaration.nameAndRest() << " ";
+      out << declaration.firstLine << "-" << declaration.lastLine << "\n";
+      addLines(out, declaration.children);
+    }
+  }
+
+  test ClassWithMembers
+  {
+    check(outline("class A : public B\n{\n  i32 x = 0, y;\npublic:\n  void f(i32 a) const\n  {\n  }\n};\n") ==
+          "Class A : public B 1-8\nVariable x = 0 3-3\nVariable y 3-3\nFunction f(i32 a) const 5-7\n");
+  }
+
+  test EnumWithMembers
+  {
+    check(outline("enum class E : u8\n{\n  { One, Two = 5 }\n  bool isOne() const { return this == One; }\n};\n") ==
+          "Enum E : u8 1-5\nEnumerator One 3-3\nEnumerator Two = 5 3-3\nFunction isOne() const 4-4\n");
+  }
+
+  test TemplateStartsAtItsHead
+  {
+    std::StringView text = "template<class T>\nrequires (sizeof(T) > 1)\nT twice(T value)\n{\n  return value * 2;\n}\n";
+    std::Vector<Declaration> found = OutlineParser(text).parse();
+    require(found.size() == 1);
+    check(found[0].line == 3);
+    check(found[0].lineCount() == 6);
+  }
+
+  test ConfigurationBlocksAreSeenThrough
+  {
+    check(outline("if constexpr (config::debug)\n{\n  i32 a;\n}\nelse\n  i32 b;\nwhen (config::debug) i32 c = 1;\n") ==
+          "Variable a 3-3\nVariable b 6-6\nVariable c = 1 7-7\n");
+  }
+
+  test ListOverSeveralLinesIsJoined
+  {
+    check(outline("class A\n  : public B\n  , public C\n{\n};\n") == "Class A : public B, public C 1-5\n");
+  }
+
+  test SuiteWithTests
+  {
+    check(outline("suite S\n{\n  test A\n  {\n    check(true);\n  }\n  test B : Fixture(1) {}\n}\n") ==
+          "Suite S 1-8\nTest A 3-6\nTest B : Fixture(1) 7-7\n");
+  }
+
+  test CommentAboveAndBehind
+  {
+    std::Vector<Declaration> found = OutlineParser("// One\n// two.\ni32 a;\n\ni32 b; // three\n").parse();
+    require(found.size() == 2);
+    check(found[0].comment == "One two.");
+    check(found[1].comment == "three");
+  }
+}

@@ -1,0 +1,31 @@
+// A file's text for showing its code.
+struct SourceText
+{
+  std::String text;
+  std::Vector<u32> lineStarts;
+  std::Vector<Token> tokens;
+
+  static SourceText of(std::String text)
+  {
+    SourceText result;
+    result.text = std::move(text);
+    result.lineStarts.push_back(0);
+    for (u32 i = 0; i < result.text.size(); ++i)
+      if (result.text[i] == '\n')
+        result.lineStarts.push_back(i + 1);
+    result.tokens = Lexer(result.text).all();
+    return result;
+  }
+
+  // Lines are from 1.
+  std::StringView line(u32 number) const
+  {
+    if (number == 0 || number > this.lineStarts.size())
+      return "";
+    u32 start = this.lineStarts[number - 1];
+    u32 end = number < this.lineStarts.size() ? this.lineStarts[number] - 1 : u32(this.text.size());
+    if (end > start && this.text[end - 1] == '\r')
+      --end;
+    return std::StringView(this.text).substr(start, end - start);
+  }
+};

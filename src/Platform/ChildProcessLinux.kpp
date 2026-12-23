@@ -1,0 +1,84 @@
+requires config::platform == Platform::Linux;
+
+extern "C" char** environ;
+
+// A program run beside this one, its input and output through pipes.
+class ChildProcess
+{
+  pid_t process = 0;
+  i32 input = -1;
+  i32 output = -1;
+
+public:
+  ChildProcess() = default;
+  ChildProcess(const ChildProcess&) = delete;
+  ~ChildProcess() { this.stop(); }
+
+  bool start(const std::Vector<std::String>& command, const std::filesystem::path& folder)
+  {
+    signal(SIGPIPE, SIG_IGN); // a write to a program that has ended fails instead
+    i32 theirInput[2];
+    i32 theirOutput[2];
+    if (pipe2(theirInput, O_CLOEXEC) != 0 || pipe2(theirOutput, O_CLOEXEC) != 0)
+      return false;
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addchdir_np(&actions, folder.u8string().c_str());
+    posix_spawn_file_actions_adddup2(&actions, theirInput[0], 0);
+    posix_spawn_file_actions_adddup2(&actions, theirOutput[1], 1);
+    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    std::Vector<char*> arguments;
+    for (const std::String& word : command)
+      arguments.push_back(const_cast<char*>(word.c_str()));
+    arguments.push_back(nullptr);
+    i32 error = posix_spawnp(&this.process, arguments[0], &actions, nullptr, arguments.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(theirInput[0]);
+    close(theirOutput[1]);
+    this.input = theirInput[1];
+    this.output = theirOutput[0];
+    if (error != 0)
+      this.process = 0;
+    return error == 0;
+  }
+
+  bool write(std::StringView text)
+  {
+    while (!text.empty())
+    {
+      i64 written = ::write(this.input, text.data(), text.size());
+      if (written <= 0)
+        return false;
+      text = text.substr(usize(written));
+    }
+    return true;
+  }
+
+  // Waits for output; 0 once the program has ended.
+  usize read(char* buffer, usize size)
+  {
+    i64 count = ::read(this.output, buffer, size);
+    return count > 0 ? usize(count) : 0;
+  }
+
+  // Ends the program, and with it a read that waits.
+  void end()
+  {
+    if (this.process == 0)
+      return;
+    kill(this.process, SIGTERM);
+    waitpid(this.process, nullptr, 0);
+    this.process = 0;
+  }
+
+  void stop()
+  {
+    this.end();
+    for (i32* file : {&this.input, &this.output})
+      if (*file >= 0)
+      {
+        close(*file);
+        *file = -1;
+      }
+  }
+};

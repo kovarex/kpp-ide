@@ -1,0 +1,244 @@
+// The project's files with their declarations, and its packages.
+class Program
+{
+  std::filesystem::path root;
+  std::HashMap<std::String, SourceFile^> files;
+  std::HashMap<std::String, SourceFile^> outside; // opened from elsewhere: the standard library's
+  std::HashMap<std::String, Package*> packages;
+  Package^ top;
+  std::Vector<Symbol> symbols;
+
+  static constexpr usize LARGEST_SHOWN = 12;
+
+public:
+  Program(std::filesystem::path root) : root(std::move(root)) { this.refresh(); }
+  const std::filesystem::path& getRoot() const { return this.root; }
+  const Package& getTop() const { return *this.top; }
+  const std::Vector<Symbol>& getSymbols() const { return this.symbols; }
+  usize fileCount() const { return this.files.size(); }
+
+  // Reads the files that are new or changed; false when nothing did.
+  bool refresh()
+  {
+    std::Vector<Found> found;
+    this.list(this.root, "", found);
+    std::Vector<Found*> changed;
+    for (Found& file : found)
+      if (auto known = this.files.find(file.path); known == this.files.end() || known->second->modified != file.modified)
+        changed.push_back(&file);
+    if (changed.empty() && found.size() == this.files.size())
+      return false;
+
+    std::Atomic<usize> next = 0;
+    std::Vector<std::Thread> threads;
+    for (usize i = 0; i < std::min<usize>(std::Thread::hardwareConcurrency(), changed.size()); ++i)
+      threads.push_back(std::Thread([&changed, &next]
+      {
+        for (usize k = next++; k < changed.size(); k = next++)
+          changed[k]->read = This::readSource(changed[k]->place, changed[k]->path, changed[k]->modified);
+      }));
+    for (std::Thread& thread : threads)
+      thread.join();
+
+    std::HashMap<std::String, SourceFile^> now;
+    for (Found& file : found)
+      now[file.path] = file.read ? std::move(file.read) : std::move(this.files[file.path]);
+    this.files = std::move(now);
+    this.makePackages();
+    this.makeSymbols();
+    return true;
+  }
+
+  // Null when there is none.
+  const SourceFile* file(const std::String& path)
+  {
+    if (auto found = this.files.find(path); found != this.files.end())
+      return found->second.get();
+    if (auto found = this.outside.find(path); found != this.outside.end())
+      return found->second.get();
+    std::ErrorCode error;
+    std::filesystem::path place = this.placeOf(path);
+    auto modified = std::filesystem::last_write_time(place, error);
+    if (error)
+      return nullptr;
+    SourceFile^ read = This::readSource(place, path, modified);
+    if (!read)
+      return nullptr;
+    return (this.outside[path] = std::move(read)).get();
+  }
+
+  const Package* package(const std::String& path) const
+  {
+    auto found = this.packages.find(path);
+    return found == this.packages.end() ? nullptr : found->second;
+  }
+
+  std::filesystem::path placeOf(const std::String& path) const { return this.root / std::filesystem::path(path); }
+
+  // A whole path as this program's files have it.
+  std::String nameOf(const std::filesystem::path& place) const
+  {
+    std::String text = place.generic_string();
+    std::String folder = this.root.generic_string() + "/";
+    if (text.size() > folder.size() && This::sameText(std::StringView(text).substr(0, folder.size()), folder))
+      return text.substr(folder.size());
+    return text;
+  }
+
+private:
+  struct Found
+  {
+    std::filesystem::path place;
+    std::String path;
+    std::filesystem::file_time_type modified;
+    SourceFile^ read;
+  };
+
+  // Paths of Windows differ in case only: `c:` and `C:`.
+  static bool sameText(std::StringView a, std::StringView b)
+  {
+    if constexpr (config::platform != Platform::Windows)
+      return a == b;
+    if (a.size() != b.size())
+      return false;
+    for (usize i = 0; i < a.size(); ++i)
+      if (toLower(a[i]) != toLower(b[i]))
+        return false;
+    return true;
+  }
+
+  void list(const std::filesystem::path& folder, const std::String& path, std::Vector<Found>& found) const
+  {
+    std::ErrorCode error;
+    for (std::filesystem::directory_iterator entry(folder, error), end; !error && entry != end; entry.increment(error))
+    {
+      std::String name = entry->path().filename().u8string();
+      if (name.starts_with('.') || entry->is_symlink())
+        continue;
+      std::String inside = path.empty() ? name : path + "/" + name;
+      if (entry->is_directory())
+      {
+        if (name != "build" && name != "bin" && name != "node_modules")
+          this.list(entry->path(), inside, found);
+      }
+      else if (name.ends_with(".kpp"))
+        found.push_back(Found{entry->path(), inside, entry->last_write_time(), nullptr});
+    }
+  }
+
+  static SourceFile^ readSource(const std::filesystem::path& place, const std::String& path,
+                                std::filesystem::file_time_type modified)
+  {
+    std::Optional<std::String> text = readFile(place);
+    if (!text)
+      return nullptr;
+    SourceFile^ file = std::makeUnique<SourceFile>();
+    file->path = path;
+    file->modified = modified;
+    file->lines = u32(std::count(text->begin(), text->end(), '\n'));
+    file->declarations = OutlineParser(*text).parse();
+    return file;
+  }
+
+  void makePackages()
+  {
+    this.packages.clear();
+    this.top = std::makeUnique<Package>();
+    this.top->name = this.root.filename().u8string();
+    this.packages[""] = this.top.get();
+    std::Vector<SourceFile*> sorted;
+    for (auto& [path, file] : this.files)
+      sorted.push_back(file.get());
+    std::sort(sorted.begin(), sorted.end(), [](const SourceFile* a, const SourceFile* b) { return a->path < b->path; });
+    std::HashMap<Package*, std::Vector<const Declaration*>> types;
+    for (SourceFile* file : sorted)
+    {
+      usize slash = file->path.rfind('/');
+      Package& package = this.packageAt(slash == std::String::npos ? std::String() : file->path.substr(0, slash));
+      package.files.push_back(file);
+      This::addTypes(types[&package], file->declarations);
+      for (Package* holder = &package; holder; holder = holder->parent)
+      {
+        ++holder->allFiles;
+        holder->allLines += file->lines;
+      }
+    }
+    for (auto& [package, inside] : types)
+    {
+      usize count = std::min<usize>(This::LARGEST_SHOWN, inside.size());
+      std::partialSort(inside.begin(), inside.begin() + count, inside.end(), [](const Declaration* a, const Declaration* b)
+      {
+        return a->lineCount() != b->lineCount() ? a->lineCount() > b->lineCount() : a->name < b->name;
+      });
+      for (usize i = 0; i < count; ++i)
+        package->largest << (i > 0 ? ", " : "") << inside[i]->name;
+    }
+  }
+
+  static void addTypes(std::Vector<const Declaration*>& types, const std::Vector<Declaration>& declarations)
+  {
+    for (const Declaration& declaration : declarations)
+      if (declaration.kind.isType())
+        types.push_back(&declaration);
+      else if (declaration.kind == DeclarationKind::Namespace)
+        This::addTypes(types, declaration.children);
+  }
+
+  Package& packageAt(const std::String& path)
+  {
+    if (auto found = this.packages.find(path); found != this.packages.end())
+      return *found->second;
+    usize slash = path.rfind('/');
+    Package& parent = this.packageAt(slash == std::String::npos ? std::String() : path.substr(0, slash));
+    Package^ package = std::makeUnique<Package>();
+    package->path = path;
+    package->name = slash == std::String::npos ? path : path.substr(slash + 1);
+    package->parent = &parent;
+    package->description = this.descriptionOf(path);
+    Package& result = *package;
+    this.packages[path] = &result;
+    parent.packages.push_back(std::move(package));
+    return result;
+  }
+
+  // The first paragraph of the README.md, its title left out, on one line.
+  std::String descriptionOf(const std::String& path) const
+  {
+    std::Optional<std::String> text = readFile(this.placeOf(path + "/README.md"));
+    std::String result;
+    if (!text)
+      return result;
+    std::StringView rest = *text;
+    while (!rest.empty())
+    {
+      usize end = std::min(rest.find('\n'), rest.size());
+      std::StringView line = rest.substr(0, end);
+      rest = rest.substr(std::min(end + 1, rest.size()));
+      while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+        line = line.substr(0, line.size() - 1);
+      if (line.empty() && !result.empty())
+        break;
+      if (line.empty() || line.starts_with('#'))
+        continue;
+      result << (result.empty() ? "" : " ") << line;
+    }
+    return result;
+  }
+
+  void makeSymbols()
+  {
+    this.symbols.clear();
+    std::Function<void(const SourceFile&, const std::Vector<Declaration>&, const Declaration*)> add =
+      [&](const SourceFile& file, const std::Vector<Declaration>& declarations, const Declaration* owner)
+      {
+        for (const Declaration& declaration : declarations)
+        {
+          if (declaration.kind != DeclarationKind::Namespace)
+            this.symbols.push_back(Symbol{&declaration, &file, owner});
+          add(file, declaration.children, &declaration);
+        }
+      };
+    for (auto& [path, file] : this.files)
+      add(*file, file->declarations, nullptr);
+  }
+};

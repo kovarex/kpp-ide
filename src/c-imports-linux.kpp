@@ -1,0 +1,7 @@
+requires config::platform == Platform::Linux;
+
+extern "C" import "fcntl.h";
+extern "C" import "signal.h";
+extern "C" import "spawn.h";
+extern "C" import "sys/wait.h";
+extern "C" import "unistd.h";

@@ -1,0 +1,8 @@
+// A name in a file's code.
+struct CodePosition
+{
+  std::String path;
+  u32 line = 0;   // from 1
+  u32 column = 0; // from 0, in UTF-16 units, as the language server counts
+  std::String name;
+};

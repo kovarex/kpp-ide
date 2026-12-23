@@ -1,0 +1,1 @@
+enum class Access : u8 { Public, Protected, Private };

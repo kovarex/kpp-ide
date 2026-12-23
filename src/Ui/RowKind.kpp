@@ -1,0 +1,1 @@
+enum class RowKind : u8 { Entry, Title, Heading, Code, Empty };

@@ -1,0 +1,40 @@
+requires config::platform == Platform::Windows;
+
+std::WString widen(const std::String& text)
+{
+  i32 size = MultiByteToWideChar(CP_UTF8, 0, text.data(), i32(text.size()), nullptr, 0);
+  std::WString wide(usize(size), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), i32(text.size()), wide.data(), size);
+  return wide;
+}
+
+namespace platform
+{
+  // A web address or one of a program's own (`vscode://`), opened by the program that handles it.
+
+  void openAddress(const std::String& address)
+  {
+    ShellExecuteW(nullptr, L"open", widen(address).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  }
+
+  std::filesystem::path settingsFolder()
+  {
+    const char* folder = std::getenv("APPDATA");
+    return std::filesystem::path(folder ? folder : ".") / "kpp-ide";
+  }
+
+  std::Vector<std::filesystem::path> fonts()
+  {
+    const char* windows = std::getenv("WINDIR");
+    std::filesystem::path folder = std::filesystem::path(windows ? windows : "C:/Windows") / "Fonts";
+    return {folder / "CascadiaMono.ttf", folder / "consola.ttf", folder / "cour.ttf"};
+  }
+
+  // kpp of the PATH, or where its installer puts it.
+  std::String compiler()
+  {
+    if (SearchPathW(nullptr, L"kpp.exe", nullptr, 0, nullptr, nullptr) > 0)
+      return "kpp";
+    return "C:\\Program Files\\kpp\\kpp.exe";
+  }
+}

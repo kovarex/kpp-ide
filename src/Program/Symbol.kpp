@@ -1,0 +1,6 @@
+struct Symbol
+{
+  const Declaration* declaration = nullptr;
+  const SourceFile* file = nullptr;
+  const Declaration* owner = nullptr; // the class, namespace or suite around it
+};

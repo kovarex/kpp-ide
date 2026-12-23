@@ -1,0 +1,58 @@
+namespace utf8
+{
+  bool startsCharacter(char c) { return (u8(c) & 0xC0) != 0x80; }
+
+  i32 length(std::StringView text)
+  {
+    i32 result = 0;
+    for (char c : text)
+      if (startsCharacter(c))
+        ++result;
+    return result;
+  }
+
+  // The first characters, with `…` for what was left out.
+  std::String cut(std::StringView text, i32 width)
+  {
+    if (i32(text.size()) <= width || length(text) <= width)
+      return std::String(text);
+    i32 count = 0;
+    usize at = 0;
+    while (at < text.size() && !(startsCharacter(text[at]) && count == width - 1))
+    {
+      if (startsCharacter(text[at]))
+        ++count;
+      ++at;
+    }
+    return std::String(text.substr(0, at)) + "…";
+  }
+
+  // The character at a byte, and its length in bytes; a byte that starts none is itself.
+  u32 decode(std::StringView text, usize at, usize& length)
+  {
+    u8 first = u8(text[at]);
+    length = first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
+    if (length == 1 || at + length > text.size())
+    {
+      length = 1;
+      return first;
+    }
+    u32 result = first & (0xFFu >> (length + 1));
+    for (usize i = 1; i < length; ++i)
+      result = result << 6 | (u8(text[at + i]) & 0x3Fu);
+    return result;
+  }
+
+  void append(std::String& text, u32 character)
+  {
+    if (character < 0x80)
+      text << char(character);
+    else if (character < 0x800)
+      text << char(0xC0 | character >> 6) << char(0x80 | (character & 0x3F));
+    else if (character < 0x10000)
+      text << char(0xE0 | character >> 12) << char(0x80 | (character >> 6 & 0x3F)) << char(0x80 | (character & 0x3F));
+    else
+      text << char(0xF0 | character >> 18) << char(0x80 | (character >> 12 & 0x3F)) << char(0x80 | (character >> 6 & 0x3F))
+           << char(0x80 | (character & 0x3F));
+  }
+}

@@ -1,0 +1,24 @@
+// The choices in a page's second row.
+i32 putSortOrders(Row& row, i32 column, SortOrder chosen)
+{
+  column = row.put(column, 10, "order:", Ink::Dim) + 1;
+  for (auto [order, text] : {std::Pair(SortOrder::File, "file"), std::Pair(SortOrder::Largest, "largest first"),
+                             std::Pair(SortOrder::Name, "name")})
+    column = putChoice(row, column, text, order == chosen, Action::SortBy(order));
+  return column;
+}
+
+i32 putChoice(Row& row, i32 column, std::StringView text, bool chosen, Action action)
+{
+  return row.put(column, 40, text, chosen ? Ink::Chosen : Ink::Link, std::move(action)) + 2;
+}
+
+// Closes the one that is open, or opens it.
+void togglePlace(std::Vector<Place>& open, const Place& place)
+{
+  auto found = std::find(open.begin(), open.end(), place);
+  if (found == open.end())
+    open.push_back(place);
+  else
+    open.erase(found);
+}

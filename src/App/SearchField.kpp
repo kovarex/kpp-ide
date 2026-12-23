@@ -1,0 +1,38 @@
+struct SearchField
+{
+  std::String text;
+  bool focused = false;
+
+  // True when the text changed.
+  bool type()
+  {
+    bool changed = false;
+    while (i32 character = GetCharPressed())
+      if (character >= ' ' && !IsKeyDown(KEY_LEFT_CONTROL) && !IsKeyDown(KEY_RIGHT_CONTROL))
+      {
+        utf8::append(this.text, u32(character));
+        changed = true;
+      }
+    bool control = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !this.text.empty())
+    {
+      if (control)
+        this.text.clear();
+      else
+      {
+        while (this.text.size() > 1 && !utf8::startsCharacter(this.text.back()))
+          this.text.pop_back();
+        this.text.pop_back();
+      }
+      changed = true;
+    }
+    if (control && IsKeyPressed(KEY_V))
+      if (const char* pasted = GetClipboardText())
+      {
+        for (const char* c = pasted; *c && *c != '\n' && *c != '\r'; ++c)
+          this.text << *c;
+        changed = true;
+      }
+    return changed;
+  }
+};

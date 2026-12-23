@@ -1,0 +1,7 @@
+struct SourceFile
+{
+  std::String path; // from the project's folder, with `/`; a file outside it has its whole path
+  std::filesystem::file_time_type modified;
+  u32 lines = 0;
+  std::Vector<Declaration> declarations;
+};

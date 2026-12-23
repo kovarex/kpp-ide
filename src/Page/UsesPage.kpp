@@ -1,0 +1,50 @@
+// Where a name is used, as the compiler found it: a line for each use.
+class UsesPage : public Page
+{
+  std::String name;
+  std::Vector<CodePosition> uses;
+
+public:
+  UsesPage(const std::String& name, std::Vector<CodePosition> uses) : name(name), uses(std::move(uses)) {}
+
+  virtual std::String getPath() const override { return ""; }
+  virtual std::String getName() const override { return std::toString("uses of ", this.name); }
+
+protected:
+  virtual void build(PageContext& context) override
+  {
+    Row& title = this.addRow(RowKind::Title);
+    title.put(DeclarationRows::MARGIN, context.columns, std::toString(counted(u32(this.uses.size()), "use"), " of ", this.name),
+              Ink::Title);
+    this.addEmpty();
+    std::Vector<std::Pair<std::String, std::String>> texts; // where, in what
+    i32 whereWidth = 0;
+    i32 holderWidth = 0;
+    for (const CodePosition& use : this.uses)
+    {
+      std::String where = std::toString(use.path.substr(use.path.rfind('/') + 1), ":", use.line);
+      std::String holder;
+      if (const SourceFile* file = context.program.file(use.path))
+        for (const Declaration* declaration : DeclarationFinder::around(*file, use.line))
+          holder << (holder.empty() ? "" : "::") << declaration->name;
+      whereWidth = std::max(whereWidth, utf8::length(where));
+      holderWidth = std::max(holderWidth, utf8::length(holder));
+      texts.emplace_back(std::move(where), std::move(holder));
+    }
+    whereWidth = std::min(whereWidth, 40);
+    holderWidth = std::min(holderWidth, 50);
+    for (usize i = 0; i < this.uses.size(); ++i)
+    {
+      const CodePosition& use = this.uses[i];
+      Row& row = this.addRow();
+      row.source = use;
+      row.action = Action::OpenLine(use);
+      i32 column = DeclarationRows::MARGIN;
+      row.put(column, whereWidth, texts[i].first, Ink::Dim);
+      column += whereWidth + 2;
+      row.put(column, holderWidth, texts[i].second, Ink::Function);
+      column += holderWidth + 2;
+      CodeRows::put(row, column, context.columns - column - DeclarationRows::MARGIN, context, use.path, use.line);
+    }
+  }
+};

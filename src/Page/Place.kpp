@@ -1,0 +1,8 @@
+// A declaration of a file, found again after the file changed: by its name with what is around it (`Inserter::update`), and of
+// several with that name the one nearest to the line. An empty name is the file.
+struct Place
+{
+  std::String path;
+  std::String name;
+  u32 line = 0;
+};

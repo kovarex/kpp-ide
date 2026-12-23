@@ -1,0 +1,13 @@
+// A directory with kpp files, in it or below it.
+struct Package
+{
+  std::String path; // empty for the project's folder
+  std::String name;
+  std::String description; // its README.md's first paragraph
+  Package* parent = nullptr;
+  std::Vector<Package^> packages;
+  std::Vector<SourceFile*> files;
+  std::String largest; // the names of its largest types, the packages in it left out
+  u32 allFiles = 0; // with the packages in it
+  u32 allLines = 0;
+};

@@ -1,0 +1,8 @@
+i32 main()
+{
+  Belt belt(2);
+  belt.add(1);
+  belt.update();
+  std::println(opposite(Direction::East));
+  return 0;
+}

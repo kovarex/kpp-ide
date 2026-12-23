@@ -1,0 +1,1 @@
+enum class TokenKind : u8 { Word, Number, Text, Comment, Sign };

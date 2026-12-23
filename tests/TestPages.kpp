@@ -1,0 +1,91 @@
+suite Pages
+{
+  class PageFixture
+  {
+  public:
+    Program program = Program(exampleFolder());
+    PageContext context = PageContext(this.program);
+  };
+
+  test PackageShowsWhatIsInIt : PageFixture
+  {
+    PackagePage page("src");
+    page.rebuild(this.context);
+    std::String text = textOf(page);
+    check(has(text, "4 files"));
+    check(has(text, "Belt"));
+    check(has(text, "Moves items along the ground."));
+    check(has(text, "i32 main()"));
+  }
+
+  test ClassShowsDataAndMethods : PageFixture
+  {
+    OutlinePage page(Place{"src/Belt/Belt.kpp", "Belt"});
+    page.rebuild(this.context);
+    std::String text = textOf(page);
+    check(has(text, "class Belt final : public Entity"));
+    check(has(text, "Carries items from one place to the next. It is updated once a tick."));
+    check(has(text, "std::Vector<i32>  items      from the front"));
+    check(has(text, "Private data 2"));
+    check(has(text, "Public methods 4"));
+    check(has(text, "virtual void update() override  Moves every item on."));
+    check(!has(text, "for (i32& item"));
+  }
+
+  test EveryEntryIsOneRow : PageFixture
+  {
+    this.context.columns = 40;
+    OutlinePage page(Place{"src/Belt/Belt.kpp", "Belt"});
+    page.rebuild(this.context);
+    for (const Row& row : page.rows)
+    {
+      check(utf8::length(row.str()) <= 40, row.str());
+      check(!has(row.str(), "\n"));
+    }
+  }
+
+  test MethodOpensInPlace : PageFixture
+  {
+    OutlinePage page(Place{"src/Belt/Belt.kpp", "Belt"});
+    page.rebuild(this.context);
+    usize closed = page.rows.size();
+    const auto update = std::findIf(page.rows.begin(), page.rows.end(),
+                                    [](const Row& row) { return row.place.name == "Belt::update"; });
+    require(update != page.rows.end());
+    Action toggle = update->action;
+    check(page.act(toggle));
+    page.rebuild(this.context);
+    check(page.rows.size() == closed + 7);
+    check(has(textOf(page), "16  virtual void update() override"));
+    check(has(textOf(page), "18    for (i32& item : this.items)"));
+    page.act(toggle);
+    page.rebuild(this.context);
+    check(page.rows.size() == closed);
+  }
+
+  test SearchFindsTheNameFirst : PageFixture
+  {
+    std::Vector<Symbol> found = NameSearch::find(this.program, "belt", 10);
+    require(!found.empty());
+    check(found[0].declaration->kind == DeclarationKind::Class);
+    std::Vector<Symbol> member = NameSearch::find(this.program, "Belt::isF", 10);
+    require(member.size() == 1);
+    check(member[0].declaration->name == "isFull");
+  }
+
+  test LineLeadsToItsDeclaration : PageFixture
+  {
+    const SourceFile* file = this.program.file("src/Belt/Belt.kpp");
+    require(file != nullptr);
+    std::Vector<const Declaration*> around = DeclarationFinder::around(*file, 18);
+    require(around.size() == 2);
+    check(around[1]->name == "update");
+  }
+
+  test UriAndBack
+  {
+    std::filesystem::path path("C:/a folder/ž+1.kpp");
+    check(fileUri::of(path) == "file:///C:/a%20folder/%C5%BE%2B1.kpp");
+    check(fileUri::path(fileUri::of(path)).generic_string() == path.generic_string());
+  }
+}

@@ -1,0 +1,9 @@
+// A piece of a row's text; columns are characters.
+struct Span
+{
+  i32 column = 0;
+  i32 width = 0;
+  std::String text;
+  Ink ink = Ink::Text;
+  Action action;
+};

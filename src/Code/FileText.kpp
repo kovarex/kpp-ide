@@ -1,0 +1,10 @@
+// A file's bytes, or nothing when it cannot be read.
+std::Optional<std::String> readFile(const std::filesystem::path& path)
+{
+  std::InFileStream in(path, std::Ios::binary);
+  if (!in)
+    return std::nullopt;
+  std::OutStringStream out;
+  out << in.rdbuf();
+  return out.str();
+}

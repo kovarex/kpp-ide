@@ -1,0 +1,81 @@
+// The program in its own window, which is not shown, with kpp's language server on the example.
+suite Window
+{
+  class AppFixture
+  {
+    bool hasWindow = false;
+
+  public:
+    std::UniquePtr<App> app;
+
+    AppFixture()
+    {
+      SetTraceLogLevel(LOG_WARNING);
+      SetConfigFlags(FLAG_WINDOW_HIDDEN);
+      InitWindow(1300, 800, "kpp-ide tests");
+      this.hasWindow = true;
+      this.app = std::makeUnique<App>(Settings(), exampleFolder());
+      this.app->layOut();
+    }
+
+    ~AppFixture()
+    {
+      this.app.reset();
+      if (this.hasWindow)
+        CloseWindow();
+    }
+
+    void waitForAnswer()
+    {
+      for (i32 i = 0; i < 600 && this.app->isWaiting(); ++i)
+      {
+        this.app->takeAnswer();
+        std::thisThread::sleepFor(std::Milliseconds(100));
+      }
+      require(!this.app->isWaiting());
+    }
+
+    std::String shown() { return textOf(this.app->currentPage()); }
+  };
+
+  test BackAndForward : AppFixture
+  {
+    check(this.app->currentPage().getPath() == "src");
+    this.app->act(Action::OpenPlace(Place{"src/Belt/Belt.kpp", "Belt"}));
+    check(this.app->currentPage().getName() == "Belt");
+    this.app->act(Action::Back());
+    check(this.app->currentPage().getPath() == "src");
+    this.app->act(Action::Forward());
+    check(this.app->currentPage().getName() == "Belt");
+    this.app->draw();
+  }
+
+  test NameOfOneDeclarationNeedsNoCompiler : AppFixture
+  {
+    this.app->act(Action::GoToName(CodePosition{"src/Main.kpp", 3, 2, "opposite"}));
+    check(!this.app->isWaiting());
+    check(this.app->currentPage().getPath() == "src/Entity/Direction.kpp");
+  }
+
+  test CompilerTellsOverloadsApart : AppFixture
+  {
+    this.app->act(Action::GoToName(CodePosition{"src/Main.kpp", 5, 7, "update"})); // belt.update()
+    check(has(this.shown(), "2 declarations are named update"));
+    this.waitForAnswer();
+    check(this.app->currentPage().getName() == "Belt");
+    check(has(this.shown(), "for (i32& item : this.items)"));
+    i32 selected = this.app->currentPage().selected;
+    require(selected >= 0);
+    check(this.app->currentPage().rows[selected].source.line == 16);
+  }
+
+  test UsesAreListed : AppFixture
+  {
+    this.app->showUses(CodePosition{"src/Belt/Belt.kpp", 13, 7, "isFull"});
+    this.waitForAnswer();
+    std::String text = this.shown();
+    check(has(text, "2 uses of isFull"), text);
+    check(has(text, "Belt.kpp:20  Belt::update  if (this.isFull())"), text);
+    check(has(text, "Belt.kpp:26  Belt::add     if (!this.isFull())"), text);
+  }
+}

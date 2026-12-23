@@ -1,0 +1,88 @@
+requires config::platform == Platform::Windows;
+
+// A program run beside this one, its input and output through pipes.
+class ChildProcess
+{
+  HANDLE process = nullptr;
+  HANDLE input = nullptr;
+  HANDLE output = nullptr;
+
+public:
+  ChildProcess() = default;
+  ChildProcess(const ChildProcess&) = delete;
+  ~ChildProcess() { this.stop(); }
+
+  bool start(const std::Vector<std::String>& command, const std::filesystem::path& folder)
+  {
+    std::String line;
+    for (const std::String& word : command)
+      line << (line.empty() ? "\"" : " \"") << word << "\"";
+    SECURITY_ATTRIBUTES inherited{};
+    inherited.nLength = sizeof(inherited);
+    inherited.bInheritHandle = TRUE;
+    HANDLE theirInput = nullptr;
+    HANDLE theirOutput = nullptr;
+    if (!CreatePipe(&theirInput, &this.input, &inherited, 0) || !CreatePipe(&this.output, &theirOutput, &inherited, 1 << 20))
+      return false;
+    SetHandleInformation(this.input, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(this.output, HANDLE_FLAG_INHERIT, 0);
+    HANDLE nothing = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherited, OPEN_EXISTING, 0,
+                                 nullptr);
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = theirInput;
+    startup.hStdOutput = theirOutput;
+    startup.hStdError = nothing;
+    PROCESS_INFORMATION started{};
+    std::WString wide = widen(line);
+    bool result = CreateProcessW(nullptr, wide.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+                                 folder.wstring().c_str(),
+                                 &startup, &started);
+    CloseHandle(theirInput);
+    CloseHandle(theirOutput);
+    CloseHandle(nothing);
+    if (!result)
+      return false;
+    CloseHandle(started.hThread);
+    this.process = started.hProcess;
+    return true;
+  }
+
+  bool write(std::StringView text)
+  {
+    while (!text.empty())
+    {
+      DWORD written = 0;
+      if (!WriteFile(this.input, text.data(), DWORD(text.size()), &written, nullptr))
+        return false;
+      text = text.substr(written);
+    }
+    return true;
+  }
+
+  // Waits for output; 0 once the program has ended.
+  usize read(char* buffer, usize size)
+  {
+    DWORD count = 0;
+    return ReadFile(this.output, buffer, DWORD(size), &count, nullptr) ? count : 0;
+  }
+
+  // Ends the program, and with it a read that waits.
+  void end()
+  {
+    if (this.process)
+      TerminateProcess(this.process, 0);
+  }
+
+  void stop()
+  {
+    this.end();
+    for (HANDLE* handle : {&this.process, &this.input, &this.output})
+      if (*handle)
+      {
+        CloseHandle(*handle);
+        *handle = nullptr;
+      }
+  }
+};

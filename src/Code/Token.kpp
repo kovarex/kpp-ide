@@ -1,0 +1,7 @@
+struct Token
+{
+  u32 offset = 0;
+  u32 length = 0;
+  u32 line = 0; // from 0
+  TokenKind kind = TokenKind::Sign;
+};

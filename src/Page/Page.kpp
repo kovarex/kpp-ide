@@ -1,0 +1,55 @@
+// One view of the program: rows made for the window's width, and where the reader is in them.
+class Page
+{
+public:
+  std::Vector<Row> rows;
+  i32 scroll = 0;
+  i32 selected = -1;
+  i32 codeShift = 0; // how far code is moved to the left
+
+  void rebuild(PageContext& context)
+  {
+    this.rows.clear();
+    this.build(context);
+    for (Row& row : this.rows)
+      if (row.kind != RowKind::Code)
+        row.cutTo(context.columns);
+    this.selected = std::min(this.selected, i32(this.rows.size()) - 1);
+  }
+
+  // What the address line shows: the packages down to it, and its own name.
+  virtual std::String getPath() const = 0;
+  virtual std::String getName() const = 0;
+
+  // False when the page has no use for the action.
+  virtual bool act(const Action&) { return false; }
+
+  // The first row that shows a line of a file, or -1.
+  i32 rowOf(u32 line) const
+  {
+    for (usize i = 0; i < this.rows.size(); ++i)
+      if (this.rows[i].kind == RowKind::Code && this.rows[i].source.line == line)
+        return i32(i);
+    for (usize i = 0; i < this.rows.size(); ++i)
+      if (this.rows[i].kind == RowKind::Entry && this.rows[i].source.line == line)
+        return i32(i);
+    return -1;
+  }
+
+protected:
+  virtual void build(PageContext& context) = 0;
+
+  Row& addRow(RowKind kind = RowKind::Entry)
+  {
+    Row row;
+    row.kind = kind;
+    this.rows.push_back(std::move(row));
+    return this.rows.back();
+  }
+
+  void addEmpty()
+  {
+    if (!this.rows.empty() && this.rows.back().kind != RowKind::Empty)
+      this.addRow(RowKind::Empty);
+  }
+};

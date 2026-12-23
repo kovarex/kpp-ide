@@ -1,0 +1,235 @@
+// `kpp --lsp`, asked where names are declared and used. It is started by the first question: it reads the whole program then.
+class LanguageServer
+{
+  const Program& program;
+  ChildProcess process;
+  std::Thread reader;
+  std::Mutex mutex;
+  std::Vector<std::String> messages; // that came, for the main thread
+  bool ended = false;
+  bool started = false;
+  bool initialized = false;
+  bool answered = false;
+  i32 lastID = 0;
+  std::Optional<Answer> question; // the last one asked, while it waits
+  i32 questionID = 0;
+
+  static constexpr i32 INITIALIZE_ID = 1;
+
+public:
+  LanguageServer(const Program& program) : program(program), lastID(This::INITIALIZE_ID) {}
+  LanguageServer(const LanguageServer&) = delete;
+
+  ~LanguageServer()
+  {
+    this.process.end();
+    if (this.reader.joinable())
+      this.reader.join();
+  }
+
+  // It has the program in memory: its answers come at once.
+  bool isReady() const { return this.answered && !this.ended; }
+  bool isAsked() const { return this.question.has_value(); }
+
+  // The answer comes by poll(); a question before it is forgotten.
+  void ask(QuestionKind kind, const CodePosition& about)
+  {
+    this.question = Answer{kind, about};
+    this.questionID = 0;
+    if (!this.started)
+      this.start();
+    else if (this.initialized)
+      this.sendQuestion();
+  }
+
+  void forgetQuestion() { this.question.reset(); }
+
+  // Files changed on disk: it reads them again.
+  void filesChanged(const std::String& path)
+  {
+    if (!this.initialized)
+      return;
+    json::JsonValue parameters;
+    parameters.set("textDocument", this.document(path));
+    this.notify("textDocument/didSave", parameters);
+  }
+
+  std::Optional<Answer> poll()
+  {
+    std::Vector<std::String> came;
+    bool ended = false;
+    {
+      std::LockGuard lock(this.mutex);
+      came.swap(this.messages);
+      ended = this.ended;
+    }
+    for (const std::String& message : came)
+      if (std::Optional<Answer> answer = this.take(message))
+        return answer;
+    if (ended && this.question)
+    {
+      Answer answer = std::move(*this.question);
+      this.question.reset();
+      answer.error = "kpp's language server has ended: is kpp installed, and does `kpp query check` run in this folder?";
+      return answer;
+    }
+    return std::nullopt;
+  }
+
+private:
+  void start()
+  {
+    this.started = true;
+    if (!this.process.start({platform::compiler(), "--lsp"}, this.program.getRoot()))
+    {
+      this.ended = true;
+      return;
+    }
+    this.reader = std::Thread([&this] { this.readMessages(); });
+    json::JsonValue parameters;
+    parameters.set("processId", json::JsonValue());
+    parameters.set("rootUri", fileUri::of(this.program.getRoot()));
+    parameters.set("capabilities", json::JsonValue::object());
+    this.send(This::INITIALIZE_ID, "initialize", parameters);
+  }
+
+  // On its own thread: each message's body, and a wake for the window.
+  void readMessages()
+  {
+    std::String text;
+    std::Vector<char> buffer(1 << 16);
+    while (usize count = this.process.read(buffer.data(), buffer.size()))
+    {
+      text.append(buffer.data(), count);
+      while (true)
+      {
+        usize head = text.find("\r\n\r\n");
+        if (head == std::String::npos)
+          break;
+        usize length = 0;
+        usize at = text.find("Content-Length:");
+        if (at < head)
+          length = usize(numberOf(std::StringView(text).substr(at + 15)));
+        if (text.size() < head + 4 + length)
+          break;
+        {
+          std::LockGuard lock(this.mutex);
+          this.messages.push_back(text.substr(head + 4, length));
+        }
+        text.erase(0, head + 4 + length);
+        glfwPostEmptyEvent();
+      }
+    }
+    {
+      std::LockGuard lock(this.mutex);
+      this.ended = true;
+    }
+    glfwPostEmptyEvent();
+  }
+
+  std::Optional<Answer> take(const std::String& text)
+  {
+    json::JsonValue message;
+    if (!json::tryParseJson(text, message) || !message.isObject())
+      return std::nullopt;
+    const json::JsonValue* id = message.find("id");
+    if (!id)
+      return std::nullopt;
+    if (message.contains("method"))
+    {
+      json::JsonValue reply; // it asks this program something: nothing to say
+      reply.set("jsonrpc", "2.0");
+      reply.set("id", *id);
+      reply.set("result", json::JsonValue());
+      this.write(reply);
+      return std::nullopt;
+    }
+    if (!id->isInteger())
+      return std::nullopt;
+    if (id->asInteger() == This::INITIALIZE_ID)
+    {
+      this.initialized = true;
+      this.notify("initialized", json::JsonValue::object());
+      if (this.question)
+        this.sendQuestion();
+      return std::nullopt;
+    }
+    if (!this.question || id->asInteger() != this.questionID)
+      return std::nullopt;
+    this.answered = true;
+    Answer answer = std::move(*this.question);
+    this.question.reset();
+    if (const json::JsonValue* error = message.find("error"); error && error->isObject() && error->contains("message"))
+      answer.error = (*error)["message"].asString();
+    if (const json::JsonValue* result = message.find("result"))
+    {
+      if (result->isArray())
+        for (i32 i = 0; i < result->size(); ++i)
+          this.addPlace(answer.places, (*result)[i], answer.about.name);
+      else if (result->isObject())
+        this.addPlace(answer.places, *result, answer.about.name);
+    }
+    return answer;
+  }
+
+  void addPlace(std::Vector<CodePosition>& places, const json::JsonValue& location, const std::String& name) const
+  {
+    const json::JsonValue& start = location["range"]["start"];
+    places.push_back(CodePosition{this.program.nameOf(fileUri::path(location["uri"].asString())),
+                                  u32(start["line"].asInteger()) + 1,
+                                  u32(start["character"].asInteger()), name});
+  }
+
+  void sendQuestion()
+  {
+    json::JsonValue position;
+    position.set("line", i64(this.question->about.line) - 1);
+    position.set("character", i64(this.question->about.column));
+    json::JsonValue parameters;
+    parameters.set("textDocument", this.document(this.question->about.path));
+    parameters.set("position", position);
+    this.questionID = ++this.lastID;
+    switch (this.question->kind)
+    {
+      case QuestionKind::Definition:
+        this.send(this.questionID, "textDocument/definition", parameters);
+      case QuestionKind::References:
+        json::JsonValue context;
+        context.set("includeDeclaration", false);
+        parameters.set("context", context);
+        this.send(this.questionID, "textDocument/references", parameters);
+    }
+  }
+
+  json::JsonValue document(const std::String& path) const
+  {
+    json::JsonValue result;
+    result.set("uri", fileUri::of(this.program.placeOf(path)));
+    return result;
+  }
+
+  void send(i32 id, const char* method, const json::JsonValue& parameters)
+  {
+    json::JsonValue message;
+    message.set("jsonrpc", "2.0");
+    message.set("id", id);
+    message.set("method", method);
+    message.set("params", parameters);
+    this.write(message);
+  }
+
+  void notify(const char* method, const json::JsonValue& parameters)
+  {
+    json::JsonValue message;
+    message.set("jsonrpc", "2.0");
+    message.set("method", method);
+    message.set("params", parameters);
+    this.write(message);
+  }
+
+  void write(const json::JsonValue& message)
+  {
+    std::String text = json::writeJson(message);
+    this.process.write(std::toString("Content-Length: ", text.size(), "\r\n\r\n", text));
+  }
+};

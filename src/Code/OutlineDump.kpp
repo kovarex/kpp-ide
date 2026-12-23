@@ -1,0 +1,10 @@
+// `kpp-ide --outline FILE...`: each declaration on a line, for tools/compare_outline.py.
+void dumpDeclarations(const std::Vector<Declaration>& declarations, i32 depth)
+{
+  for (const Declaration& declaration : declarations)
+  {
+    std::println(std::String(depth * 2, ' '), declaration.kind, " ", declaration.line, " ", declaration.lastLine, " ",
+                 declaration.name);
+    dumpDeclarations(declaration.children, depth + 1);
+  }
+}

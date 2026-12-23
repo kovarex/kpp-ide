@@ -1,0 +1,106 @@
+# Builds kpp-ide with the kpp release kpp-version names, and runs its tests, on Windows and Linux. A push to master puts both
+# programs up as the release "latest".
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: kpp
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content kpp-version -Raw).Trim()
+          gh release download $version --repo kovarex/kpp --pattern "kpp-*.zip" --dir kpp-release
+          if ($LASTEXITCODE -ne 0) { throw "kpp $version has no zip" }
+          Expand-Archive (Get-ChildItem kpp-release\*.zip)[0].FullName kpp-release\kpp
+          $exe = (Get-ChildItem -Recurse kpp-release\kpp -Filter kpp.exe)[0].FullName
+          Split-Path $exe | Out-File -Append -Encoding ascii $env:GITHUB_PATH
+          & $exe --version
+      - name: Build
+        shell: powershell
+        run: |
+          kpp --no-server release kpp-ide
+          if ($LASTEXITCODE -ne 0) { throw "kpp release: exit $LASTEXITCODE" }
+      # The runner has no OpenGL 3.3, so only the tests without a window.
+      - name: Test
+        shell: powershell
+        run: |
+          kpp --no-server --test kpp-ide-tests release -- --skip-suite Window
+          if ($LASTEXITCODE -ne 0) { throw "tests: exit $LASTEXITCODE" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/release/kpp-ide.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang, lld and what GLFW needs
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y clang-19 lld-19 llvm-19 libx11-dev libxrandr-dev \
+               libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev xvfb libgl1-mesa-dri fonts-dejavu-core
+          echo "KPP_CLANG=/usr/bin/clang-19" >> "$GITHUB_ENV"
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
+      - name: kpp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$(tr -d ' \r\n' < kpp-version)" --repo kovarex/kpp --pattern "kpp-*-linux-x86_64.tar.gz" --dir kpp-release
+          tar -xzf kpp-release/kpp-*-linux-x86_64.tar.gz -C kpp-release
+          kpp="$(find "$PWD/kpp-release" -type f -name kpp | head -n 1)"
+          dirname "$kpp" >> "$GITHUB_PATH"
+          "$kpp" --version
+      - name: Build
+        run: |
+          kpp --no-server release kpp-ide
+          strip build/release/kpp-ide
+      - name: Test
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" kpp --no-server --test kpp-ide-tests release -- --jobs 1
+      - name: Screenshot
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" build/release/kpp-ide . --open RowView --size 1300x800 --screenshot screenshot.png
+      - name: Pack
+        run: tar -czf kpp-ide-linux-x64.tar.gz -C build/release kpp-ide
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            kpp-ide-linux-x64.tar.gz
+            screenshot.png
+          if-no-files-found: error
+
+  release:
+    if: github.event_name != 'pull_request'
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish as "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest kpp-ide.exe kpp-ide-linux-x64.tar.gz --target "$GITHUB_SHA" --latest --title "Latest build" \
+            --notes "Built from ${GITHUB_SHA::7}. Windows: kpp-ide.exe, download and run. Linux (x64): tar -xzf kpp-ide-linux-x64.tar.gz && ./kpp-ide"

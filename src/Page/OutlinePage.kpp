@@ -1,0 +1,115 @@
+// A class (or another type, a test suite), or a file: its data, methods and types, or its code.
+class OutlinePage : public Page
+{
+  Place place;
+  SortOrder order = SortOrder::File;
+  bool showShort = true;
+  bool showCode = false;
+  std::Vector<Place> open;
+
+public:
+  OutlinePage(const Place& place) : place(place) {}
+  const Place& getPlace() const { return this.place; }
+  virtual std::String getPath() const override { return this.place.path; }
+  virtual std::String getName() const override { return this.place.name; }
+
+  void openCode(const Place& place)
+  {
+    if (std::find(this.open.begin(), this.open.end(), place) == this.open.end())
+      this.open.push_back(place);
+  }
+
+  void showWholeCode() { this.showCode = true; }
+
+  virtual bool act(const Action& action) override
+  {
+    if (action == Action::Tag::SortBy)
+      this.order = action[Action::Tag::SortBy];
+    else if (action == Action::Tag::ShowShort)
+      this.showShort = action[Action::Tag::ShowShort];
+    else if (action == Action::Tag::ShowCode)
+      this.showCode = action[Action::Tag::ShowCode];
+    else if (action == Action::Tag::ToggleCode)
+      togglePlace(this.open, action[Action::Tag::ToggleCode]);
+    else
+      return false;
+    return true;
+  }
+
+protected:
+  virtual void build(PageContext& context) override
+  {
+    const SourceFile* file = context.program.file(this.place.path);
+    const Declaration* type = file && !this.place.name.empty() ? DeclarationFinder::find(*file, this.place) : nullptr;
+    if (!file || !type && !this.place.name.empty())
+    {
+      this.addRow().put(DeclarationRows::MARGIN, context.columns,
+                        std::toString(this.place.name, " is not in ", this.place.path, " any more."), Ink::Dim);
+      return;
+    }
+    if (type)
+      this.place.line = type->line;
+    for (Place& place : this.open)
+      if (const Declaration* declaration = DeclarationFinder::find(*file, place))
+        place.line = declaration->line;
+
+    const std::Vector<Declaration>& declarations = type ? type->children : file->declarations;
+    this.addHead(context, *file, type, declarations);
+    if (this.showCode)
+    {
+      this.addEmpty();
+      CodeRows::add(this.rows, context, file->path, type ? type->firstLine : 1, type ? type->lastLine : file->lines + 1);
+      return;
+    }
+    DeclarationRows list(this.rows, context);
+    list.order = this.order;
+    list.showShort = this.showShort;
+    list.open = &this.open;
+    list.add(declarations, file->path, this.place.name);
+    bool ofClass = type && type->kind.isType();
+    if (!ofClass)
+      list.addTypes();
+    list.addData();
+    list.addFunctions(ofClass);
+    if (ofClass)
+      list.addTypes();
+    list.addAliases();
+  }
+
+private:
+  void addHead(PageContext& context, const SourceFile& file, const Declaration* type,
+               const std::Vector<Declaration>& declarations)
+  {
+    Row& title = this.addRow(RowKind::Title);
+    title.source = CodePosition{file.path, type ? type->line : 1};
+    title.place = this.place;
+    i32 room = context.columns - 2 * DeclarationRows::MARGIN;
+    if (type)
+    {
+      std::StringView kind = type->type.empty() ? DeclarationRows::kindName(type->kind) : std::StringView(type->type);
+      std::String head = std::toString(kind, " ", this.place.name, type->nameAndRest().substr(type->name.size()));
+      CodeRows::putText(title, DeclarationRows::MARGIN, room, head);
+    }
+    else
+      title.put(DeclarationRows::MARGIN, room, file.path, Ink::Title);
+    if (type && !type->comment.empty())
+      this.addRow().put(DeclarationRows::MARGIN, room, type->comment, Ink::Comment);
+
+    u32 lines = type ? type->lineCount() : file.lines;
+    Row& counts = this.addRow();
+    i32 column = counts.put(DeclarationRows::MARGIN, 20, counted(lines, "line"), Ink::Dim) + 6;
+    column = counts.put(column, 6, "show:", Ink::Dim) + 1;
+    column = putChoice(counts, column, "overview", !this.showCode, Action::ShowCode(false));
+    column = putChoice(counts, column, "all its code", this.showCode, Action::ShowCode(true)) + 4;
+    if (this.showCode)
+      return;
+    column = putSortOrders(counts, column, this.order) + 4;
+    usize shortOnes = std::countIf(declarations.begin(), declarations.end(), [](const Declaration& d)
+    {
+      return d.kind.isFunction() && d.lineCount() <= DeclarationRows::SHORT_FUNCTION;
+    });
+    if (shortOnes > 0)
+      putChoice(counts, column, this.showShort ? "hide the short methods" : "show the short methods", false,
+                Action::ShowShort(!this.showShort));
+  }
+};

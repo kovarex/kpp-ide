@@ -1,0 +1,151 @@
+// The tokens of a kpp file, comments too. Signs are one character each, but for `::`, `->` and `[[`.
+class Lexer
+{
+  std::StringView text;
+  usize at = 0;
+  u32 line = 0;
+
+public:
+  Lexer(std::StringView text) : text(text)
+  {
+    if (text.starts_with("\xEF\xBB\xBF"))
+      this.at = 3; // (a byte order mark)
+  }
+
+  std::Vector<Token> all()
+  {
+    std::Vector<Token> tokens;
+    tokens.reserve(this.text.size() / 5);
+    while (this.skipSpace())
+      tokens.push_back(this.next());
+    return tokens;
+  }
+
+  static bool isWordStart(char c) { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || u8(c) >= 0x80; }
+  static bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+private:
+  char look(usize distance) const { return this.at + distance < this.text.size() ? this.text[this.at + distance] : '\0'; }
+
+  bool skipSpace()
+  {
+    for (; this.at < this.text.size(); ++this.at)
+    {
+      char c = this.text[this.at];
+      if (c == '\n')
+        ++this.line;
+      else if (c != ' ' && c != '\t' && c != '\r')
+        return true;
+    }
+    return false;
+  }
+
+  Token next()
+  {
+    Token token;
+    token.offset = u32(this.at);
+    token.line = this.line;
+    token.kind = this.skipToken();
+    token.length = u32(this.at) - token.offset;
+    return token;
+  }
+
+  TokenKind skipToken()
+  {
+    char c = this.look(0);
+    if (c == '/' && this.look(1) == '/')
+    {
+      while (this.at < this.text.size() && this.text[this.at] != '\n')
+        ++this.at;
+      return TokenKind::Comment;
+    }
+    if (c == '/' && this.look(1) == '*')
+    {
+      this.at += 2;
+      this.skipTo("*/");
+      return TokenKind::Comment;
+    }
+    if (c == '"' || c == '\'')
+      return this.skipQuoted(c);
+    if (Lexer::isDigit(c) || c == '.' && Lexer::isDigit(this.look(1)))
+      return this.skipNumber();
+    if (Lexer::isWordStart(c))
+      return this.skipWord();
+    bool two = c == ':' && this.look(1) == ':' || c == '-' && this.look(1) == '>' || c == '[' && this.look(1) == '[';
+    this.at += two ? 2 : 1;
+    return TokenKind::Sign;
+  }
+
+  TokenKind skipWord()
+  {
+    usize start = this.at;
+    while (Lexer::isWordStart(this.look(0)) || Lexer::isDigit(this.look(0)))
+      ++this.at;
+    std::StringView word = this.text.substr(start, this.at - start);
+    if (this.look(0) == '"' && (word == "R" || word == "LR" || word == "u8R" || word == "uR" || word == "UR"))
+    {
+      usize open = this.text.find('(', this.at);
+      if (open == std::StringView::npos)
+        open = this.text.size() - 1;
+      std::String end = ")";
+      end << this.text.substr(this.at + 1, open - this.at - 1) << "\"";
+      this.skipTo(end);
+      return TokenKind::Text;
+    }
+    if ((this.look(0) == '"' || this.look(0) == '\'') && (word == "L" || word == "u8" || word == "u" || word == "U"))
+      return this.skipQuoted(this.look(0));
+    return TokenKind::Word;
+  }
+
+  TokenKind skipNumber()
+  {
+    for (; ; ++this.at)
+    {
+      char c = this.look(0);
+      bool sign = (c == '+' || c == '-') && this.isExponent(this.text[this.at - 1]);
+      bool separator = c == '\'' && Lexer::isWordStart(this.look(1)) || c == '\'' && Lexer::isDigit(this.look(1));
+      if (!Lexer::isDigit(c) && !Lexer::isWordStart(c) && c != '.' && !sign && !separator)
+        return TokenKind::Number;
+    }
+  }
+
+  // Of a decimal number's `1e-5` or a hexadecimal one's `0x1p-5`, not of `0xE-1`.
+  bool isExponent(char c) const
+  {
+    if (c == 'p' || c == 'P')
+      return true;
+    if (c != 'e' && c != 'E')
+      return false;
+    usize start = this.at - 1;
+    while (start > 0 && (Lexer::isDigit(this.text[start - 1]) || Lexer::isWordStart(this.text[start - 1]) ||
+                         this.text[start - 1] == '.'))
+      --start;
+    return !(this.text[start] == '0' && start + 1 < this.text.size() &&
+             (this.text[start + 1] == 'x' || this.text[start + 1] == 'X'));
+  }
+
+  TokenKind skipQuoted(char quote)
+  {
+    for (++this.at; this.at < this.text.size() && this.text[this.at] != quote && this.text[this.at] != '\n'; ++this.at)
+      if (this.text[this.at] == '\\')
+      {
+        ++this.at;
+        if (this.look(0) == '\r')
+          ++this.at;
+        if (this.look(0) == '\n')
+          ++this.line; // the text goes on
+      }
+    if (this.look(0) == quote)
+      ++this.at;
+    return TokenKind::Text;
+  }
+
+  void skipTo(std::StringView end)
+  {
+    usize found = this.text.find(end, this.at);
+    usize stop = found == std::StringView::npos ? this.text.size() : found + end.size();
+    for (; this.at < stop; ++this.at)
+      if (this.text[this.at] == '\n')
+        ++this.line;
+  }
+};

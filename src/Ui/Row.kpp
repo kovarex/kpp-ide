@@ -1,0 +1,64 @@
+// One line on the screen. A list's entry is always one row: what does not fit is cut.
+struct Row
+{
+  RowKind kind = RowKind::Entry;
+  std::Vector<Span> spans;
+  Action action;
+  Place place;          // the declaration it shows
+  CodePosition source;  // the line the editor opens
+  i32 barColumn = -1;   // where its size's bar starts
+  f32 bar = 0;          // 0 to 1
+  bool open = false;    // its code is shown below it
+
+  static constexpr i32 BAR_WIDTH = 10;
+
+  // Puts text at a column, cut to a width; the column after it.
+  i32 put(i32 column, i32 width, std::StringView text, Ink ink, Action action = Action::None())
+  {
+    if (width <= 0 || text.empty())
+      return column;
+    Span span;
+    span.column = column;
+    span.text = utf8::cut(text, width);
+    span.width = utf8::length(span.text);
+    span.ink = ink;
+    span.action = std::move(action);
+    i32 end = column + span.width;
+    this.spans.push_back(std::move(span));
+    return end;
+  }
+
+  // Its last character is at the end of the column's width.
+  void putRight(i32 column, i32 width, std::StringView text, Ink ink)
+  {
+    this.put(column + std::max(0, width - utf8::length(text)), width, text, ink);
+  }
+
+  // What reaches past the width is cut, and what starts past it left out.
+  void cutTo(i32 width)
+  {
+    std::eraseIf(this.spans, [width](const Span& span) { return span.column >= width; });
+    for (Span& span : this.spans)
+      if (span.column + span.width > width)
+      {
+        span.width = width - span.column;
+        span.text = utf8::cut(span.text, span.width);
+      }
+  }
+
+  std::String str() const
+  {
+    std::Vector<Span> sorted = this.spans;
+    std::stableSort(sorted.begin(), sorted.end(), [](const Span& a, const Span& b) { return a.column < b.column; });
+    std::String result;
+    i32 at = 0;
+    for (const Span& span : sorted)
+    {
+      for (; at < span.column; ++at)
+        result << ' ';
+      result << span.text;
+      at = span.column + span.width;
+    }
+    return result;
+  }
+};

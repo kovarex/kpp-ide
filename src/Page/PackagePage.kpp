@@ -1,0 +1,101 @@
+// A package: the packages in it, then its files' types, functions and data.
+class PackagePage : public Page
+{
+  std::String path;
+  SortOrder order = SortOrder::Name;
+  std::Vector<Place> open;
+
+public:
+  PackagePage(const std::String& path) : path(path) {}
+  virtual std::String getPath() const override { return this.path; }
+  virtual std::String getName() const override { return ""; }
+
+  virtual bool act(const Action& action) override
+  {
+    if (action == Action::Tag::SortBy)
+      this.order = action[Action::Tag::SortBy];
+    else if (action == Action::Tag::ToggleCode)
+      togglePlace(this.open, action[Action::Tag::ToggleCode]);
+    else
+      return false;
+    return true;
+  }
+
+protected:
+  virtual void build(PageContext& context) override
+  {
+    const Package* package = context.program.package(this.path);
+    if (!package)
+    {
+      this.addRow().put(DeclarationRows::MARGIN, context.columns, "This package has no kpp files any more.", Ink::Dim);
+      return;
+    }
+    Row& title = this.addRow(RowKind::Title);
+    i32 end = title.put(DeclarationRows::MARGIN, 60, package->name, Ink::Title);
+    title.put(end + 2, context.columns - end - 4, package->description, Ink::Comment);
+    this.addPackages(context, *package);
+
+    DeclarationRows list(this.rows, context);
+    list.order = this.order;
+    list.showPlaces = true;
+    list.open = &this.open;
+    for (const SourceFile* file : package->files)
+    {
+      for (Place& place : this.open)
+        if (place.path == file->path)
+          if (const Declaration* declaration = DeclarationFinder::find(*file, place))
+            place.line = declaration->line;
+      list.add(file->declarations, file->path, "");
+    }
+    list.addTypes();
+    list.addFunctions(false);
+    list.addData();
+    list.addAliases();
+  }
+
+private:
+  void addPackages(PageContext& context, const Package& package)
+  {
+    Row& counts = this.addRow();
+    std::String text = std::toString(counted(package.allFiles, "file"), "   ", counted(package.allLines, "line"));
+    i32 end = counts.put(DeclarationRows::MARGIN, 60, text, Ink::Dim);
+    putSortOrders(counts, end + 6, this.order);
+    if (package.packages.empty())
+      return;
+
+    this.addEmpty();
+    Row& heading = this.addRow(RowKind::Heading);
+    end = heading.put(DeclarationRows::TEXT_COLUMN, 30, "Packages", Ink::Title);
+    heading.put(end + 1, 10, std::toString(package.packages.size()), Ink::Dim);
+    heading.putRight(0, DeclarationRows::LINES_WIDTH, "lines", Ink::Dim);
+    std::Vector<const Package*> sorted;
+    i32 nameWidth = 12;
+    u32 largest = 1;
+    for (const Package^& inner : package.packages)
+    {
+      sorted.push_back(inner.get());
+      nameWidth = std::max(nameWidth, utf8::length(inner->name));
+      largest = std::max(largest, inner->allLines);
+    }
+    std::stableSort(sorted.begin(), sorted.end(), [&this](const Package* a, const Package* b)
+    {
+      return this.order == SortOrder::Largest ? a->allLines > b->allLines : isBeforeByName(a->name, b->name);
+    });
+    i32 filesColumn = DeclarationRows::TEXT_COLUMN + nameWidth + 2;
+    heading.putRight(filesColumn, 8, "files", Ink::Dim);
+    heading.put(filesColumn + 11, 60, "what it is, or its largest types", Ink::Dim);
+    for (const Package* inner : sorted)
+    {
+      Row& row = this.addRow();
+      row.action = Action::OpenPackage(inner->path);
+      row.putRight(0, DeclarationRows::LINES_WIDTH, withThousands(inner->allLines), Ink::Text);
+      row.barColumn = DeclarationRows::BAR_COLUMN;
+      row.bar = f32(inner->allLines) / f32(largest);
+      row.put(DeclarationRows::TEXT_COLUMN, nameWidth, inner->name, Ink::Link);
+      row.putRight(filesColumn, 8, withThousands(inner->allFiles), Ink::Text);
+      i32 room = context.columns - filesColumn - 11 - DeclarationRows::MARGIN;
+      row.put(filesColumn + 11, room, inner->description.empty() ? inner->largest : inner->description,
+              inner->description.empty() ? Ink::Dim : Ink::Comment);
+    }
+  }
+};

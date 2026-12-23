@@ -1,0 +1,3 @@
+extern "C" import "raylib.h";
+extern "C" import "glfw.h";
+extern "C" import "stdlib.h";

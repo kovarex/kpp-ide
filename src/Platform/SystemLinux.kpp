@@ -1,0 +1,36 @@
+requires config::platform == Platform::Linux;
+
+namespace platform
+{
+  // A web address or one of a program's own (`vscode://`), opened by the program that handles it.
+  void openAddress(const std::String& address)
+  {
+    ChildProcess opener;
+    if (opener.start({"xdg-open", address}, "/"))
+    {
+      char ignored[256];
+      while (opener.read(ignored, sizeof(ignored)) > 0)
+        ;
+    }
+  }
+
+  std::filesystem::path settingsFolder()
+  {
+    const char* folder = std::getenv("XDG_CONFIG_HOME");
+    if (folder && *folder)
+      return std::filesystem::path(folder) / "kpp-ide";
+    const char* home = std::getenv("HOME");
+    return std::filesystem::path(home ? home : ".") / ".config" / "kpp-ide";
+  }
+
+  std::Vector<std::filesystem::path> fonts()
+  {
+    std::filesystem::path folder = "/usr/share/fonts";
+    return {folder / "TTF/CascadiaMono.ttf", folder / "TTF/DejaVuSansMono.ttf", folder / "truetype/dejavu/DejaVuSansMono.ttf",
+            folder / "dejavu-sans-mono-fonts/DejaVuSansMono.ttf", folder / "liberation/LiberationMono-Regular.ttf",
+            folder / "truetype/liberation/LiberationMono-Regular.ttf", folder / "noto/NotoSansMono-Regular.ttf",
+            folder / "truetype/noto/NotoSansMono-Regular.ttf", folder / "Adwaita/AdwaitaMono-Regular.ttf"};
+  }
+
+  std::String compiler() { return "kpp"; }
+}

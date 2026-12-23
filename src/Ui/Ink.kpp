@@ -1,0 +1,2 @@
+// What a piece of text is drawn as; Theme gives it its color.
+enum class Ink : u8 { Text, Dim, Title, Keyword, Type, Function, String, Number, Comment, Link, Chosen };

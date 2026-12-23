@@ -1,0 +1,4 @@
+enum class Direction : u8 { North, East, South, West };
+
+// The one behind it.
+Direction opposite(Direction direction) { return Direction((u8(direction) + 2) % 4); }

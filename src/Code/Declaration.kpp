@@ -1,0 +1,42 @@
+// A declaration as its file has it: `type name rest`, where rest goes to the body or the end of the initializer.
+struct Declaration
+{
+  DeclarationKind kind = DeclarationKind::Variable;
+  Access access = Access::Public;
+  bool isStatic = false;
+  u32 line = 0;      // of its name; lines are from 1
+  u32 firstLine = 0; // of its first word, a template's head included
+  u32 lastLine = 0;
+  std::String type;
+  std::String name;
+  std::String rest;
+  std::String comment;
+  std::Vector<Declaration> children;
+
+  // `(i32 x) const` follows the name directly, `= 0` and `: public Base` after a space.
+  std::String nameAndRest() const
+  {
+    bool joined = this.rest.empty() || this.rest[0] == '(' || this.rest[0] == '[' || this.rest[0] == '<';
+    return this.name + (joined ? "" : " ") + this.rest;
+  }
+
+  u32 lineCount() const { return this.lastLine - this.firstLine + 1; }
+
+  u32 count(bool functions) const
+  {
+    u32 result = 0;
+    for (const Declaration& child : this.children)
+      if (functions ? child.kind.isFunction() : child.kind.isData())
+        ++result;
+    return result;
+  }
+
+  // The innermost declaration that holds a line, or this one.
+  const Declaration& at(u32 wanted) const
+  {
+    for (const Declaration& child : this.children)
+      if (wanted >= child.firstLine && wanted <= child.lastLine)
+        return child.at(wanted);
+    return this;
+  }
+};

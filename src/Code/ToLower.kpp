@@ -1,0 +1,11 @@
+// Of ASCII letters; every other byte stays.
+char toLower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; }
+
+// `API` after `Achievement`: capitals and small letters are the same.
+bool isBeforeByName(const std::String& a, const std::String& b)
+{
+  for (usize i = 0; i < a.size() && i < b.size(); ++i)
+    if (toLower(a[i]) != toLower(b[i]))
+      return toLower(a[i]) < toLower(b[i]);
+  return a.size() < b.size();
+}

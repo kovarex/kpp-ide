@@ -1,0 +1,657 @@
+// The window: the packages on the left, a page on the right, the address and the search above, a line of news below.
+class App
+{
+  Settings settings;
+  Program program;
+  PageContext context;
+  PageContext treeContext;
+  LanguageServer server;
+  History history;
+  TreePage tree;
+  SearchField search;
+  MonoFont font;
+  Theme theme;
+  RowView treeView;
+  RowView pageView;
+  Row address;
+  std::String news;
+  bool hasFocus = true;
+  bool dragsThumb = false;
+  bool dragsTree = false;
+  const Page* askedFrom = nullptr; // the page the waiting question came from
+  std::String dropped;             // a folder dropped on the window, to open instead
+
+  static constexpr i32 WHEEL_ROWS = 3;
+  static constexpr i32 SEARCH_COLUMNS = 34;
+  static constexpr const char* HINT =
+    "click: open   right click: uses   type: search   Backspace: back   Ctrl+E: edit   Ctrl+wheel: text size   F9: light or dark";
+
+public:
+  // The window is there already.
+  App(const Settings& settings, const std::filesystem::path& root)
+    : settings(settings), program(root), context(this.program), treeContext(this.program), server(this.program)
+  {
+    this.loadFont();
+    this.setTheme();
+    this.tree.setCurrent("");
+    this.show(std::makeUnique<PackagePage>(this.startPackage()));
+  }
+
+  const Settings& getSettings() const { return this.settings; }
+  Page& currentPage() { return this.history.current(); }
+  Program& getProgram() { return this.program; }
+  bool isWaiting() const { return this.server.isAsked(); }
+
+  // Until the window is closed, or a folder is dropped on it: that one, to open instead.
+  std::String run()
+  {
+    EnableEventWaiting(); // it sleeps until something happens
+    while (!WindowShouldClose() && this.dropped.empty())
+      this.frame();
+    this.settings.windowWidth = GetScreenWidth();
+    this.settings.windowHeight = GetScreenHeight();
+    this.settings.project = this.program.getRoot().u8string();
+    return this.dropped;
+  }
+
+  void frame()
+  {
+    this.layOut();
+    this.takeAnswer();
+    this.handleFocus();
+    this.handleDrop();
+    this.handleKeys();
+    this.handleMouse();
+    this.draw();
+  }
+
+  void act(const Action& action)
+  {
+    this.news.clear();
+    switch (action.tag())
+    {
+      case Action::Tag::None:
+      case Action::Tag::OpenPackage:
+        this.show(std::makeUnique<PackagePage>(action[Action::Tag::OpenPackage]));
+      case Action::Tag::FoldPackage:
+        this.tree.act(action);
+        this.rebuildTree();
+      case Action::Tag::OpenPlace:
+        this.show(std::makeUnique<OutlinePage>(action[Action::Tag::OpenPlace]));
+      case Action::Tag::OpenLine:
+        this.openLine(action[Action::Tag::OpenLine]);
+      case Action::Tag::GoToName:
+        this.goToName(action[Action::Tag::GoToName]);
+      case Action::Tag::Back:
+        this.go(-1);
+      case Action::Tag::Forward:
+        this.go(1);
+      case Action::Tag::ToggleCode, Action::Tag::SortBy, Action::Tag::ShowShort, Action::Tag::ShowCode:
+        if (this.currentPage().act(action))
+          this.rebuild();
+    }
+  }
+
+  // The class or file a line is in, at that line; a function's code is opened.
+  void openLine(const CodePosition& position)
+  {
+    const SourceFile* file = this.program.file(position.path);
+    if (!file)
+    {
+      this.news = std::toString("There is no file ", position.path, ".");
+      return;
+    }
+    std::Vector<const Declaration*> around = DeclarationFinder::around(*file, position.line);
+    Place place{file->path};
+    Place inner{file->path};
+    const Declaration* target = nullptr;
+    std::String name;
+    for (const Declaration* declaration : around)
+    {
+      name << (name.empty() ? "" : "::") << declaration->name;
+      if (declaration->kind.isType() || declaration->kind == DeclarationKind::Suite)
+      {
+        place = Place{file->path, name, declaration->line};
+        target = nullptr;
+      }
+      else if (declaration->kind != DeclarationKind::Namespace)
+      {
+        target = declaration;
+        inner = Place{file->path, name, declaration->line};
+      }
+    }
+    OutlinePage^ page = std::makeUnique<OutlinePage>(place);
+    if (target && (target->kind.isFunction() || target->lineCount() > 1))
+      page->openCode(inner);
+    else if (!target && !around.empty() && around.back()->line != position.line)
+      page->showWholeCode(); // a line between the declarations
+    this.show(std::move(page));
+    this.select(this.currentPage().rowOf(target ? target->line : position.line));
+    if (target && position.line != target->line)
+      this.select(this.currentPage().rowOf(position.line));
+  }
+
+  void goToName(const CodePosition& position)
+  {
+    std::Vector<Symbol> named = NameSearch::named(this.program, position.name);
+    if (!this.server.isReady())
+    {
+      if (named.size() == 1)
+      {
+        const Symbol& symbol = named[0];
+        this.openLine(CodePosition{symbol.file->path, symbol.declaration->line, 0, position.name});
+        return;
+      }
+      if (named.size() > 1)
+        this.show(std::makeUnique<SearchPage>(position.name, true));
+    }
+    this.ask(QuestionKind::Definition, position);
+  }
+
+  void showUses(const CodePosition& position) { this.ask(QuestionKind::References, position); }
+
+  void searchFor(const std::String& text)
+  {
+    this.search.text = text;
+    if (SearchPage* page = dynamic_cast<SearchPage*>(&this.currentPage()))
+    {
+      page->setQuery(text);
+      this.rebuild();
+    }
+    else
+      this.show(std::makeUnique<SearchPage>(text));
+  }
+
+  void takeAnswer()
+  {
+    std::Optional<Answer> answer = this.server.poll();
+    if (!answer)
+      return;
+    this.news.clear();
+    if (this.askedFrom != &this.currentPage())
+      return; // the reader went elsewhere meanwhile
+    if (!answer->error.empty())
+      this.news = answer->error;
+    else if (answer->places.empty())
+      this.news = std::toString("kpp knows no ", answer->kind == QuestionKind::References ? "uses" : "declaration", " of ",
+                                answer->about.name, ".");
+    else if (answer->kind == QuestionKind::References)
+      this.show(std::makeUnique<UsesPage>(answer->about.name, std::move(answer->places)));
+    else if (answer->places[0].line == answer->about.line && answer->places[0].path == answer->about.path)
+      this.showUses(answer->about); // it was the declaration itself
+    else
+      this.openLine(answer->places[0]);
+  }
+
+  void draw()
+  {
+    BeginDrawing();
+    ClearBackground(this.theme.background);
+    Vector2 mouse = GetMousePosition();
+    if (this.settings.showTree)
+    {
+      DrawRectangle(this.treeView.x, this.treeView.y, this.treeView.width, this.treeView.height, this.theme.side);
+      this.treeView.draw(this.tree, this.font, this.theme, mouse);
+    }
+    this.pageView.draw(this.currentPage(), this.font, this.theme, mouse);
+    this.drawTop(mouse);
+    this.drawBottom();
+    EndDrawing();
+  }
+
+  void layOut()
+  {
+    i32 width = GetScreenWidth();
+    i32 top = this.topHeight();
+    i32 height = std::max(1, GetScreenHeight() - top - this.font.getHeight() - 4);
+    i32 treeWidth = this.settings.showTree ? this.settings.treeColumns * this.font.getWidth() + 2 * RowView::PADDING : 0;
+    treeWidth = std::min(treeWidth, width / 2);
+    this.treeView = RowView{0, top, treeWidth, height};
+    this.pageView = RowView{treeWidth, top, width - treeWidth, height};
+    if (this.context.columns != this.pageView.columns(this.font) || this.treeContext.columns != this.treeView.columns(this.font))
+      this.rebuild();
+  }
+
+private:
+  // The folder most of a program is in.
+  std::String startPackage() const { return this.program.package("src") ? "src" : ""; }
+
+  void setTheme() { this.theme = this.settings.light ? Theme::light() : Theme::dark(); }
+
+  void loadFont()
+  {
+    std::Vector<std::filesystem::path> files = platform::fonts();
+    if (!this.settings.font.empty())
+      files.insert(files.begin(), std::filesystem::path(this.settings.font));
+    this.font.load(files, std::max(8, i32(std::lround(f32(this.settings.fontSize) * GetWindowScaleDPI().y))));
+  }
+
+  i32 topHeight() const { return this.font.getHeight() + 12; }
+
+  void show(Page^ page)
+  {
+    this.history.show(std::move(page));
+    this.pageChanged();
+  }
+
+  void go(i32 step)
+  {
+    if (this.history.go(step))
+      this.pageChanged();
+  }
+
+  void pageChanged()
+  {
+    this.search.focused = this.search.focused && dynamic_cast<SearchPage*>(&this.currentPage());
+    if (!this.search.focused)
+      this.search.text.clear();
+    std::String path = this.currentPage().getPath();
+    if (dynamic_cast<OutlinePage*>(&this.currentPage()))
+      path = path.substr(0, path.rfind('/') == std::String::npos ? 0 : path.rfind('/'));
+    if (!path.empty())
+      this.tree.setCurrent(path);
+    this.rebuild();
+    this.treeView.clampScroll(this.tree, this.font);
+    this.scrollTo(this.tree, this.treeView, this.tree.selected);
+  }
+
+  void rebuild()
+  {
+    this.context.columns = this.pageView.columns(this.font);
+    this.currentPage().rebuild(this.context);
+    this.pageView.clampScroll(this.currentPage(), this.font);
+    this.makeAddress();
+    this.rebuildTree();
+  }
+
+  void rebuildTree()
+  {
+    this.treeContext.columns = this.treeView.columns(this.font);
+    this.tree.rebuild(this.treeContext);
+    this.treeView.clampScroll(this.tree, this.font);
+  }
+
+  void makeAddress()
+  {
+    this.address = Row{};
+    this.address.put(0, 3, " ← ", this.history.canGoBack() ? Ink::Link : Ink::Dim, Action::Back());
+    this.address.put(3, 3, " → ", this.history.canGoForward() ? Ink::Link : Ink::Dim, Action::Forward());
+    i32 room = (GetScreenWidth() - 2 * RowView::PADDING) / this.font.getWidth() - This::SEARCH_COLUMNS - 2;
+    i32 column = 7;
+    const auto add = [&](std::StringView text, Ink ink, Action action)
+    {
+      if (column > 7)
+        column = this.address.put(column, room - column, " / ", Ink::Dim);
+      column = this.address.put(column, room - column, text, ink, std::move(action));
+    };
+    std::String path = this.currentPage().getPath();
+    std::String name = this.currentPage().getName();
+    bool outline = dynamic_cast<OutlinePage*>(&this.currentPage()) != nullptr;
+    add(this.program.getTop().name, Ink::Link, Action::OpenPackage(std::String()));
+    for (usize start = 0; start < path.size();)
+    {
+      usize end = std::min(path.find('/', start), path.size());
+      std::String part = path.substr(start, end - start);
+      if (end < path.size() || !outline)
+        add(part, Ink::Link, Action::OpenPackage(path.substr(0, end)));
+      else
+        add(part, name.empty() ? Ink::Text : Ink::Link, Action::OpenPlace(Place{path}));
+      start = end + 1;
+    }
+    if (!name.empty())
+      add(name, Ink::Text, Action::None());
+  }
+
+  void ask(QuestionKind kind, const CodePosition& position)
+  {
+    this.askedFrom = &this.currentPage();
+    if (!this.server.isReady())
+      this.news = std::toString("Asking kpp about ", position.name,
+                                "; for its first answer it reads the whole program, which can take a minute.");
+    this.server.ask(kind, position);
+  }
+
+  void handleFocus()
+  {
+    bool focus = IsWindowFocused();
+    if (focus && !this.hasFocus)
+      this.refresh();
+    this.hasFocus = focus;
+  }
+
+  void handleDrop()
+  {
+    if (!IsFileDropped())
+      return;
+    FilePathList files = LoadDroppedFiles();
+    if (files.count > 0 && DirectoryExists(files.paths[0]))
+      this.dropped = files.paths[0];
+    UnloadDroppedFiles(files);
+  }
+
+  // What was edited elsewhere.
+  void refresh()
+  {
+    if (!this.program.refresh())
+      return;
+    this.context.forgetTexts();
+    this.server.filesChanged(this.program.getSymbols().empty() ? std::String() : this.program.getSymbols()[0].file->path);
+    this.rebuild();
+  }
+
+  void handleKeys()
+  {
+    bool control = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    bool alt = IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT);
+    bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+    if (control && (IsKeyPressed(KEY_T) || IsKeyPressed(KEY_P) || IsKeyPressed(KEY_F)))
+      this.search.focused = true;
+    bool backspace = IsKeyPressed(KEY_BACKSPACE) && (!this.search.focused || this.search.text.empty());
+    if (!alt && !backspace && this.search.type())
+    {
+      this.search.focused = true;
+      this.searchFor(this.search.text);
+    }
+    if (IsKeyPressed(KEY_ESCAPE) && this.search.focused)
+    {
+      this.search.focused = false;
+      if (dynamic_cast<SearchPage*>(&this.currentPage()))
+        this.go(-1);
+    }
+    if (backspace || alt && IsKeyPressed(KEY_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_SIDE))
+    {
+      this.search.focused = false;
+      this.go(-1);
+    }
+    if (alt && IsKeyPressed(KEY_RIGHT) || IsMouseButtonPressed(MOUSE_BUTTON_EXTRA))
+      this.go(1);
+    if (control && (IsKeyPressed(KEY_EQUAL) || IsKeyPressed(KEY_KP_ADD)))
+      this.changeFontSize(1);
+    if (control && (IsKeyPressed(KEY_MINUS) || IsKeyPressed(KEY_KP_SUBTRACT)))
+      this.changeFontSize(-1);
+    if (control && IsKeyPressed(KEY_B))
+      this.settings.showTree = !this.settings.showTree;
+    if (IsKeyPressed(KEY_F9))
+    {
+      this.settings.light = !this.settings.light;
+      this.setTheme();
+    }
+    if (IsKeyPressed(KEY_F5))
+      this.refresh();
+    if (!alt)
+      this.handleSelectionKeys(control, shift);
+  }
+
+  void handleSelectionKeys(bool control, bool shift)
+  {
+    Page& page = this.currentPage();
+    i32 step = this.pageView.visibleRows(this.font) - 2;
+    if (this.isPressed(KEY_DOWN))
+      this.moveSelection(1);
+    if (this.isPressed(KEY_UP))
+      this.moveSelection(-1);
+    if (this.isPressed(KEY_PAGE_DOWN))
+      this.moveSelection(step);
+    if (this.isPressed(KEY_PAGE_UP))
+      this.moveSelection(-step);
+    if (IsKeyPressed(KEY_HOME))
+      this.moveSelection(-i32(page.rows.size()));
+    if (IsKeyPressed(KEY_END))
+      this.moveSelection(i32(page.rows.size()));
+    if (page.selected < 0 || page.selected >= i32(page.rows.size()))
+      return;
+    const Row& row = page.rows[page.selected];
+    if (control && IsKeyPressed(KEY_E))
+      this.edit(row.source);
+    else if (shift && IsKeyPressed(KEY_F12))
+      this.showUsesOf(row);
+    else if (IsKeyPressed(KEY_LEFT) && (row.open || row.kind == RowKind::Code))
+      this.closeCode();
+    else if (IsKeyPressed(KEY_RIGHT) && row.action == Action::Tag::ToggleCode && !row.open ||
+             (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) && row.action != Action::Tag::None)
+    {
+      this.search.focused = false;
+      this.act(Action(row.action)); // (a copy: the row goes away)
+    }
+  }
+
+  static bool isPressed(i32 key) { return IsKeyPressed(key) || IsKeyPressedRepeat(key); }
+
+  // The code the selected row is in is closed, and its function selected.
+  void closeCode()
+  {
+    Page& page = this.currentPage();
+    i32 row = page.selected;
+    while (row > 0 && !page.rows[row].open)
+      --row;
+    if (!page.rows[row].open)
+      return;
+    this.act(Action(page.rows[row].action));
+    this.select(row);
+  }
+
+  // Empty rows and headings are stepped over.
+  void moveSelection(i32 step)
+  {
+    Page& page = this.currentPage();
+    i32 last = i32(page.rows.size()) - 1;
+    if (last < 0)
+      return;
+    i32 visible = this.pageView.visibleRows(this.font);
+    bool isShown = page.selected >= page.scroll && page.selected < page.scroll + visible;
+    i32 from = isShown ? page.selected : step > 0 ? page.scroll - 1 : page.scroll + visible; // it starts at what is shown
+    i32 row = std::clamp(from + step, 0, last);
+    i32 direction = step < 0 ? -1 : 1;
+    while (row > 0 && row < last && (page.rows[row].kind == RowKind::Empty || page.rows[row].kind == RowKind::Heading))
+      row += direction;
+    page.selected = row;
+    this.scrollTo(page, this.pageView, row);
+  }
+
+  // Selects a row and shows it with what is around it.
+  void select(i32 row)
+  {
+    if (row < 0)
+      return;
+    Page& page = this.currentPage();
+    page.selected = row;
+    i32 visible = this.pageView.visibleRows(this.font);
+    if (row < page.scroll + 1 || row >= page.scroll + visible - 2)
+      page.scroll = row - visible / 4;
+    this.pageView.clampScroll(page, this.font);
+  }
+
+  void scrollTo(Page& page, const RowView& view, i32 row)
+  {
+    i32 visible = view.visibleRows(this.font);
+    if (row >= 0)
+      page.scroll = std::clamp(page.scroll, row - visible + 1, row);
+    view.clampScroll(page, this.font);
+  }
+
+  void changeFontSize(i32 step)
+  {
+    this.settings.fontSize = std::clamp(this.settings.fontSize + step, 8, 48);
+    this.loadFont();
+    this.layOut();
+    this.rebuild();
+  }
+
+  void handleMouse()
+  {
+    Vector2 mouse = GetMousePosition();
+    this.handleWheel(mouse);
+    this.handleDrags(mouse);
+    const Action* under = this.actionAt(mouse);
+    SetMouseCursor(this.isOnTreeEdge(mouse) ? MOUSE_CURSOR_RESIZE_EW : under ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !this.dragsThumb && !this.dragsTree)
+    {
+      this.search.focused = this.isOnSearch(mouse);
+      if (i32 row = this.pageView.rowAt(this.currentPage(), this.font, mouse); row >= 0)
+        this.currentPage().selected = row;
+      if (under)
+        this.act(Action(*under));
+    }
+    else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+      if (i32 index = this.pageView.rowAt(this.currentPage(), this.font, mouse); index >= 0)
+      {
+        this.currentPage().selected = index;
+        const Row& row = this.currentPage().rows[index];
+        const Span* span = this.pageView.spanAt(row, this.currentPage().codeShift, this.font, mouse);
+        if (span && span->action == Action::Tag::GoToName)
+          this.showUses(CodePosition(span->action[Action::Tag::GoToName]));
+        else if (row.kind == RowKind::Entry || row.kind == RowKind::Title)
+          this.showUsesOf(row);
+      }
+  }
+
+  void handleWheel(Vector2 mouse)
+  {
+    f32 wheel = GetMouseWheelMove();
+    if (wheel == 0.0f)
+      return;
+    i32 steps = wheel > 0.0f ? std::max(1, i32(wheel)) : std::min(-1, i32(wheel));
+    if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
+      this.changeFontSize(steps);
+    else if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT))
+      this.currentPage().codeShift = std::max(0, this.currentPage().codeShift - steps * 8);
+    else
+    {
+      bool onTree = this.treeView.contains(mouse);
+      Page& page = onTree ? static_cast<Page&>(this.tree) : this.currentPage();
+      page.scroll -= steps * This::WHEEL_ROWS;
+      (onTree ? this.treeView : this.pageView).clampScroll(page, this.font);
+    }
+  }
+
+  bool isOnTreeEdge(Vector2 mouse) const
+  {
+    return this.settings.showTree && mouse.y >= f32(this.treeView.y) && std::abs(mouse.x - f32(this.pageView.x)) < 4.0f;
+  }
+
+  void handleDrags(Vector2 mouse)
+  {
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+    {
+      this.dragsThumb = false;
+      this.dragsTree = false;
+      return;
+    }
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    {
+      this.dragsTree = this.isOnTreeEdge(mouse);
+      this.dragsThumb = !this.dragsTree && this.pageView.isOnScrollBar(mouse);
+    }
+    if (this.dragsTree)
+      this.settings.treeColumns = std::clamp(i32(mouse.x) / this.font.getWidth(), 10, 100);
+    if (this.dragsThumb)
+    {
+      Page& page = this.currentPage();
+      i32 size = this.pageView.thumb(page, this.font).second;
+      i32 room = std::max(1, this.pageView.height - size);
+      i64 hidden = i64(page.rows.size()) - this.pageView.visibleRows(this.font);
+      page.scroll = i32(i64(i32(mouse.y) - this.pageView.y - size / 2) * hidden / room);
+      this.pageView.clampScroll(page, this.font);
+    }
+  }
+
+  // What a click there does; null for nothing.
+  const Action* actionAt(Vector2 mouse)
+  {
+    if (mouse.y < f32(this.topHeight()))
+    {
+      if (this.isOnSearch(mouse))
+        return nullptr;
+      const Span* span = this.addressView().spanAt(this.address, 0, this.font, mouse);
+      return span && span->action != Action::Tag::None ? &span->action : nullptr;
+    }
+    for (auto [view, page] : {std::Pair<const RowView*, const Page*>(&this.treeView, &this.tree),
+                              std::Pair<const RowView*, const Page*>(&this.pageView, &this.currentPage())})
+      if (i32 index = view->rowAt(*page, this.font, mouse); index >= 0)
+      {
+        const Row& row = page->rows[index];
+        const Span* span = view->spanAt(row, page->codeShift, this.font, mouse);
+        if (span && span->action != Action::Tag::None)
+          return &span->action;
+        return row.action != Action::Tag::None ? &row.action : nullptr;
+      }
+    return nullptr;
+  }
+
+  // Of the declaration the row shows: asked at its name in its file.
+  void showUsesOf(const Row& row)
+  {
+    CodePosition position = row.source;
+    std::String name = !position.name.empty() ? position.name : row.place.name.substr(row.place.name.rfind(':') + 1);
+    if (position.path.empty() || name.empty())
+      return;
+    std::StringView line = this.context.textOf(position.path).line(position.line);
+    usize at = line.find(name);
+    position.name = name;
+    position.column = at == std::StringView::npos ? 0 : u32(at);
+    this.showUses(position);
+  }
+
+  void edit(const CodePosition& position)
+  {
+    if (position.path.empty())
+      return;
+    std::String address = this.settings.editor;
+    This::replace(address, "{file}", fileUri::of(this.program.placeOf(position.path)).substr(This::platformPathStart()));
+    This::replace(address, "{line}", std::toString(position.line));
+    platform::openAddress(address);
+  }
+
+  // `file://` before `/home`, `file:///` before `C:`: the editor's address has the path after a slash of its own.
+  static usize platformPathStart() { return 8; }
+
+  static void replace(std::String& text, std::StringView what, const std::String& with)
+  {
+    if (usize at = text.find(what); at != std::String::npos)
+      text = text.substr(0, at) + with + text.substr(at + what.size());
+  }
+
+  RowView addressView() const { return RowView{0, 0, GetScreenWidth(), this.topHeight()}; }
+
+  Rectangle searchBox() const
+  {
+    i32 width = This::SEARCH_COLUMNS * this.font.getWidth();
+    return Rectangle{f32(GetScreenWidth() - width - RowView::PADDING), 4.0f, f32(width), f32(this.topHeight() - 8)};
+  }
+
+  bool isOnSearch(Vector2 point) const { return CheckCollisionPointRec(point, this.searchBox()); }
+
+  void drawTop(Vector2 mouse) const
+  {
+    i32 height = this.topHeight();
+    DrawRectangle(0, 0, GetScreenWidth(), height, this.theme.side);
+    DrawRectangle(0, height - 1, GetScreenWidth(), 1, this.theme.line);
+    this.addressView().drawRow(this.address, 6, 0, this.font, this.theme, false, mouse.y < f32(height), mouse);
+    Rectangle box = this.searchBox();
+    DrawRectangleRec(box, this.theme.background);
+    DrawRectangleLinesEx(box, 1.0f, this.search.focused ? this.theme.link : this.theme.line);
+    i32 x = i32(box.x) + 6;
+    if (this.search.text.empty() && !this.search.focused)
+      this.font.draw("Search names (just type)", x, 6, this.theme.dim);
+    else
+    {
+      i32 room = This::SEARCH_COLUMNS - 3;
+      std::StringView text = this.search.text;
+      while (utf8::length(text) > room)
+        text = text.substr(1);
+      this.font.draw(text, x, 6, this.theme.text);
+      if (this.search.focused)
+        DrawRectangle(x + utf8::length(text) * this.font.getWidth() + 1, 8, 2, this.font.getHeight() - 4, this.theme.text);
+    }
+  }
+
+  void drawBottom() const
+  {
+    i32 y = this.pageView.y + this.pageView.height;
+    DrawRectangle(0, y, GetScreenWidth(), GetScreenHeight() - y, this.theme.side);
+    DrawRectangle(0, y, GetScreenWidth(), 1, this.theme.line);
+    i32 room = std::max(1, (GetScreenWidth() - 2 * RowView::PADDING) / this.font.getWidth());
+    std::String text = utf8::cut(this.news.empty() ? std::StringView(This::HINT) : std::StringView(this.news), room);
+    this.font.draw(text, RowView::PADDING, y + 2, this.news.empty() ? this.theme.dim : this.theme.text);
+  }
+};

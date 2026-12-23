@@ -1,0 +1,72 @@
+// The declarations that match what is typed.
+class SearchPage : public Page
+{
+  std::String query;
+  bool exact = false;
+
+public:
+  static constexpr usize LIMIT = 300;
+
+  SearchPage(const std::String& query, bool exact = false) : query(query), exact(exact) {}
+  const std::String& getQuery() const { return this.query; }
+  bool isExact() const { return this.exact; }
+
+  void setQuery(const std::String& query)
+  {
+    this.query = query;
+    this.exact = false;
+    this.scroll = 0;
+    this.selected = -1;
+  }
+
+  virtual std::String getPath() const override { return ""; }
+  virtual std::String getName() const override { return std::toString("search: ", this.query); }
+
+protected:
+  virtual void build(PageContext& context) override
+  {
+    std::Vector<Symbol> found = this.exact ? NameSearch::named(context.program, this.query)
+                                           : NameSearch::find(context.program, this.query, This::LIMIT);
+    Row& title = this.addRow(RowKind::Title);
+    std::String text;
+    if (found.empty())
+      text << "Nothing is named " << this.query;
+    else if (this.exact)
+      text << found.size() << " declarations are named " << this.query;
+    else
+      text << (found.size() == This::LIMIT ? "The first " : "") << counted(u32(found.size()), "declaration");
+    title.put(DeclarationRows::MARGIN, context.columns, text, Ink::Title);
+    this.addEmpty();
+    i32 nameWidth = 0;
+    i32 ownerWidth = 0;
+    for (const Symbol& symbol : found)
+    {
+      nameWidth = std::max(nameWidth, utf8::length(symbol.declaration->name));
+      ownerWidth = std::max(ownerWidth, symbol.owner ? utf8::length(symbol.owner->name) : 0);
+    }
+    nameWidth = std::min(nameWidth, 44);
+    ownerWidth = std::min(ownerWidth, 30);
+    for (const Symbol& symbol : found)
+    {
+      const Declaration& declaration = *symbol.declaration;
+      Row& row = this.addRow();
+      row.source = CodePosition{symbol.file->path, declaration.line, 0, declaration.name};
+      row.action = Action::OpenLine(row.source);
+      i32 column = DeclarationRows::MARGIN;
+      row.put(column, 9, DeclarationRows::kindName(declaration.kind), Ink::Keyword);
+      column += 10;
+      row.put(column, nameWidth, declaration.name, declaration.kind.isType() ? Ink::Type : Ink::Text);
+      column += nameWidth + 2;
+      if (symbol.owner)
+        row.put(column, ownerWidth, symbol.owner->name, Ink::Type);
+      column += ownerWidth + 1;
+      row.putRight(column, 6, withThousands(declaration.lineCount()), Ink::Dim);
+      column += 8;
+      usize slash = symbol.file->path.rfind('/');
+      row.put(column, context.columns - column - DeclarationRows::MARGIN,
+              slash == std::String::npos ? symbol.file->path : symbol.file->path.substr(0, slash), Ink::Dim);
+    }
+    if (this.selected < 2 && !found.empty())
+      this.selected = 2;
+  }
+};

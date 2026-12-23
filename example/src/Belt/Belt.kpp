@@ -1,0 +1,34 @@
+// Carries items from one place to the next.
+// It is updated once a tick.
+class Belt final : public Entity
+{
+  std::Vector<i32> items; // from the front
+  i32 speed = 3;
+
+public:
+  static constexpr i32 CAPACITY = 8;
+
+  Belt(i32 speed) : speed(speed) {}
+
+  bool isFull() const { return i32(this.items.size()) >= This::CAPACITY; }
+
+  // Moves every item on.
+  virtual void update() override
+  {
+    for (i32& item : this.items)
+      item += this.speed;
+    if (this.isFull())
+      this.items.pop_back();
+  }
+
+  void add(i32 item)
+  {
+    if (!this.isFull())
+      this.items.push_back(item);
+  }
+
+  struct Lane
+  {
+    i32 offset = 0;
+  };
+};

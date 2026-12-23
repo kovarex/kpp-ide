@@ -1,0 +1,113 @@
+// kpp-ide [FOLDER] [--open NAME] [--screenshot FILE.png] [--size WIDTHxHEIGHT]: a kpp program's folder, or the one opened last.
+// kpp-ide --outline FILE...: the files' declarations as text, for tools/compare_outline.py.
+i32 main(i32 argc, char** argv)
+{
+  std::Vector<std::String> arguments(argv + 1, argv + argc);
+  if (!arguments.empty() && arguments[0] == "--outline")
+    return printOutlines(arguments);
+
+  Settings settings = Settings::load();
+  std::String folder;
+  std::String name;
+  std::String screenshot;
+  for (usize i = 0; i < arguments.size(); ++i)
+  {
+    bool hasValue = i + 1 < arguments.size();
+    if (arguments[i] == "--open" && hasValue)
+      name = arguments[++i];
+    else if (arguments[i] == "--screenshot" && hasValue)
+      screenshot = arguments[++i];
+    else if (arguments[i] == "--size" && hasValue)
+    {
+      settings.windowWidth = numberOf(arguments[++i]);
+      usize times = arguments[i].find('x');
+      settings.windowHeight = times == std::String::npos ? 900 : numberOf(std::StringView(arguments[i]).substr(times + 1));
+    }
+    else
+      folder = arguments[i];
+  }
+
+  SetTraceLogLevel(LOG_WARNING);
+  SetConfigFlags(FLAG_WINDOW_RESIZABLE | (screenshot.empty() ? 0 : FLAG_WINDOW_HIDDEN));
+  InitWindow(settings.windowWidth, settings.windowHeight, "kpp-ide");
+  SetExitKey(KEY_NULL);
+  while (true)
+  {
+    App app(settings, projectFolder(folder, settings));
+    SetWindowTitle(std::toString(app.getProgram().getTop().name, " - kpp-ide").c_str());
+    app.layOut();
+    if (!name.empty())
+      openName(app, name);
+    if (screenshot.empty())
+    {
+      folder = app.run();
+      settings = app.getSettings();
+      settings.save();
+      name.clear();
+    }
+    else
+    {
+      app.draw();
+      app.draw();
+      Image image = LoadImageFromScreen();
+      ExportImage(image, screenshot.c_str());
+      UnloadImage(image);
+      folder.clear();
+    }
+    if (folder.empty())
+      break;
+  }
+  CloseWindow();
+  return 0;
+}
+
+private i32 printOutlines(const std::Vector<std::String>& arguments)
+{
+  for (usize i = 1; i < arguments.size(); ++i)
+    if (std::Optional<std::String> text = readFile(arguments[i]))
+    {
+      std::println("== ", arguments[i]);
+      dumpDeclarations(OutlineParser(*text).parse(), 0);
+    }
+  return 0;
+}
+
+// The one given; else the project the current folder is in (kpp-ide's own only when there is no other); else the one opened last;
+// else the current folder.
+private std::filesystem::path projectFolder(const std::String& given, const Settings& settings)
+{
+  std::ErrorCode error;
+  if (!given.empty())
+    return std::filesystem::absolute(std::filesystem::path(given), error).lexically_normal();
+  std::filesystem::path current = std::filesystem::current_path();
+  bool hasLast = !settings.project.empty() && std::filesystem::exists(std::filesystem::path(settings.project), error);
+  for (std::filesystem::path folder = current; ; folder = folder.parent_path())
+  {
+    if (std::filesystem::exists(folder / "build.kpp", error) && !(hasLast && isProgramIn(folder)))
+      return folder;
+    if (folder == folder.parent_path())
+      break;
+  }
+  if (hasLast)
+    return std::filesystem::path(settings.project);
+  return current;
+}
+
+// kpp-ide started from where it was built: its own code is not what one wants to see.
+private bool isProgramIn(const std::filesystem::path& folder)
+{
+  std::String program = std::filesystem::path(GetApplicationDirectory()).generic_string();
+  return program.starts_with(folder.generic_string() + "/");
+}
+
+private void openName(App& app, const std::String& name)
+{
+  if (app.getProgram().package(name))
+  {
+    app.act(Action::OpenPackage(name));
+    return;
+  }
+  std::Vector<Symbol> found = NameSearch::find(app.getProgram(), name, 1);
+  if (!found.empty())
+    app.openLine(CodePosition{found[0].file->path, found[0].declaration->line, 0, found[0].declaration->name});
+}

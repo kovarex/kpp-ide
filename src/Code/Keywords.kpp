@@ -1,0 +1,28 @@
+private bool isOneOf(std::StringView words, std::StringView word)
+{
+  for (usize at = words.find(word); at != std::StringView::npos; at = words.find(word, at + 1))
+    if (words[at - 1] == ' ' && words[at + word.size()] == ' ')
+      return true;
+  return false;
+}
+
+bool isBuiltInType(std::StringView word)
+{
+  return isOneOf(" void bool char wchar_t char8_t char16_t char32_t i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 usize "
+                 "f32 f64 int unsigned signed long short float double size_t auto ", word);
+}
+
+bool isKeyword(std::StringView word)
+{
+  return isBuiltInType(word) ||
+         isOneOf(" alignas alignof assert break case catch class concept const const_cast consteval "
+                 "constexpr constinit continue co_await co_return co_yield decltype default delete do "
+                 "dynamic_cast else enum explicit export extern fallthrough false final for friend goto if "
+         "implicit import inline mutable namespace new noexcept nullptr operator override private "
+                 "protected public reinterpret_cast release_assert requires return sizeof static static_assert "
+                 "static_cast struct super switch template this This thread_local throw true try "
+                 "typedef typename union using virtual volatile when while ", word);
+}
+
+// Of kpp's own words that code also uses as names: `test Name`, but `this.flags`.
+bool isKeywordBeforeName(std::StringView word) { return isOneOf(" config flags suite test ", word); }

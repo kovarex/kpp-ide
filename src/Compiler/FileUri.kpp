@@ -1,0 +1,36 @@
+// `file:///C:/some%20folder/A.kpp` and back.
+namespace fileUri
+{
+  std::String of(const std::filesystem::path& path)
+  {
+    std::String text = path.generic_string();
+    std::String result = text.starts_with('/') ? "file://" : "file:///";
+    for (char c : text)
+      if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+          std::StringView("/:._-~").find(c) != std::StringView::npos)
+        result << c;
+      else
+        result << '%' << "0123456789ABCDEF"[u8(c) >> 4] << "0123456789ABCDEF"[u8(c) & 15];
+    return result;
+  }
+
+  std::filesystem::path path(std::StringView uri)
+  {
+    if (uri.starts_with("file://"))
+      uri = uri.substr(7);
+    std::String result;
+    for (usize i = 0; i < uri.size(); ++i)
+      if (uri[i] == '%' && i + 2 < uri.size())
+      {
+        result << char(digit(uri[i + 1]) * 16 + digit(uri[i + 2]));
+        i += 2;
+      }
+      else
+        result << uri[i];
+    if (result.size() > 2 && result[0] == '/' && result[2] == ':')
+      result = result.substr(1); // `/C:/`
+    return std::filesystem::path(result);
+  }
+
+  private i32 digit(char c) { return c >= '0' && c <= '9' ? c - '0' : toLower(c) - 'a' + 10; }
+}

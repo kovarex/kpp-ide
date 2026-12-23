@@ -1,0 +1,1 @@
+enum class QuestionKind : u8 { Definition, References };

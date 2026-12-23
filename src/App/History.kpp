@@ -1,0 +1,35 @@
+// The pages shown, for going back and forward.
+class History
+{
+  std::Vector<Page^> pages;
+  usize at = 0;
+
+  static constexpr usize LIMIT = 200;
+
+public:
+  Page& current() { return *this.pages[this.at]; }
+  bool isEmpty() const { return this.pages.empty(); }
+  bool canGoBack() const { return this.at > 0; }
+  bool canGoForward() const { return this.at + 1 < this.pages.size(); }
+
+  // The pages after the current one are forgotten.
+  void show(Page^ page)
+  {
+    if (!this.pages.empty())
+      this.pages.resize(this.at + 1);
+    this.pages.push_back(std::move(page));
+    if (this.pages.size() > This::LIMIT)
+      this.pages.erase(this.pages.begin());
+    this.at = this.pages.size() - 1;
+  }
+
+  void replace(Page^ page) { this.pages[this.at] = std::move(page); }
+
+  bool go(i32 step)
+  {
+    if (step < 0 ? !this.canGoBack() : !this.canGoForward())
+      return false;
+    this.at = step < 0 ? this.at - 1 : this.at + 1;
+    return true;
+  }
+};

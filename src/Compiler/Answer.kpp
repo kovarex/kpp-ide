@@ -1,0 +1,7 @@
+struct Answer
+{
+  QuestionKind kind = QuestionKind::Definition;
+  CodePosition about;
+  std::Vector<CodePosition> places;
+  std::String error;
+};

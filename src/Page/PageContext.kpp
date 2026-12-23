@@ -1,0 +1,20 @@
+// What pages are made from.
+class PageContext
+{
+  std::HashMap<std::String, SourceText> texts;
+
+public:
+  Program& program;
+  i32 columns = 120; // the page's width
+
+  PageContext(Program& program) : program(program) {}
+  void forgetTexts() { this.texts.clear(); }
+
+  const SourceText& textOf(const std::String& path)
+  {
+    if (auto found = this.texts.find(path); found != this.texts.end())
+      return found->second;
+    std::Optional<std::String> text = readFile(this.program.placeOf(path));
+    return this.texts[path] = SourceText::of(text ? std::move(*text) : std::String());
+  }
+};

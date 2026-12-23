@@ -1,0 +1,153 @@
+// Lines of a file's code as rows, colored; a click on a name goes to its declaration.
+class CodeRows
+{
+  const std::String& path;
+  const SourceText& source;
+  std::StringView line;
+  u32 number = 0;
+  u32 start = 0; // the line's first byte in the text
+  u32 indent = 0;
+
+public:
+  static constexpr i32 NUMBER_WIDTH = 6;
+  static constexpr i32 TAB_WIDTH = 4;
+
+  static void add(std::Vector<Row>& rows, PageContext& context, const std::String& path, u32 first, u32 last)
+  {
+    CodeRows code(path, context.textOf(path));
+    code.indent = This::indentOf(code.source.line(first));
+    for (u32 number = first; number <= last && number <= code.source.lineStarts.size(); ++number)
+      rows.push_back(code.row(number, This::NUMBER_WIDTH + 2, true));
+  }
+
+  // The line's code without its indentation, for a list.
+  static void put(Row& row, i32 column, i32 width, PageContext& context, const std::String& path, u32 number)
+  {
+    CodeRows code(path, context.textOf(path));
+    code.indent = This::indentOf(code.source.line(number));
+    Row line = code.row(number, column, false);
+    for (Span& span : line.spans)
+      if (i32 room = column + width - span.column; room > 0)
+        row.put(span.column, room, span.text, span.ink);
+  }
+
+  // Code that is no line of a file: a declaration's head.
+  static i32 putText(Row& row, i32 column, i32 width, const std::String& text)
+  {
+    SourceText source = SourceText::of(text);
+    CodeRows code(text, source);
+    Row line = code.row(1, column, false);
+    i32 end = column;
+    for (usize i = 0; i < line.spans.size(); ++i)
+    {
+      const Span& span = line.spans[i];
+      i32 room = column + width - span.column;
+      bool isLast = i + 1 == line.spans.size();
+      if (span.width < room || isLast && span.width == room)
+      {
+        end = row.put(span.column, room, span.text, span.ink);
+        continue;
+      }
+      return row.put(room > 0 ? span.column : end, std::max(1, room), isLast ? std::StringView(span.text) : std::StringView("…"),
+                     span.ink);
+    }
+    return end;
+  }
+
+private:
+  CodeRows(const std::String& path, const SourceText& source) : path(path), source(source) {}
+
+  static u32 indentOf(std::StringView line)
+  {
+    u32 result = 0;
+    while (result < line.size() && (line[result] == ' ' || line[result] == '\t'))
+      ++result;
+    return result;
+  }
+
+  Row row(u32 number, i32 column, bool links)
+  {
+    this.number = number;
+    this.line = this.source.line(number);
+    this.start = number <= this.source.lineStarts.size() ? this.source.lineStarts[number - 1] : 0;
+    Row row;
+    row.kind = RowKind::Code;
+    row.source = CodePosition{this.path, number};
+    if (links)
+      row.putRight(0, This::NUMBER_WIDTH, std::toString(number), Ink::Dim);
+
+    const std::Vector<Token>& tokens = this.source.tokens;
+    const auto isBefore = [start = this.start](const Token& t) { return t.offset + t.length <= start; };
+    usize token = usize(std::partitionPoint(tokens.begin(), tokens.end(), isBefore) - tokens.begin());
+    u32 at = 0; // in the line
+    while (at < this.line.size())
+    {
+      if (at < this.indent && (this.line[at] == ' ' || this.line[at] == '\t'))
+      {
+        ++at;
+        continue;
+      }
+      if (token >= tokens.size() || tokens[token].offset > this.start + at)
+      {
+        column += this.line[at] == '\t' ? This::TAB_WIDTH : 1;
+        ++at;
+        continue;
+      }
+      u32 end = std::min(u32(this.line.size()), tokens[token].offset + tokens[token].length - this.start);
+      std::StringView text = this.line.substr(at, end - at);
+      Action action;
+      if (links && tokens[token].kind == TokenKind::Word && this.inkOf(token) != Ink::Keyword)
+        action = Action::GoToName(CodePosition{this.path, number, this.unitsBefore(at), std::String(text)});
+      column = row.put(column, i32(text.size()) + 1, This::withoutTabs(text), this.inkOf(token), std::move(action));
+      at = end;
+      ++token;
+    }
+    return row;
+  }
+
+  static std::String withoutTabs(std::StringView text)
+  {
+    std::String result;
+    for (char c : text)
+      if (c == '\t')
+        result << ' ';
+      else
+        result << c;
+    return result;
+  }
+
+  // The language server counts in UTF-16 units.
+  u32 unitsBefore(u32 at) const
+  {
+    u32 result = 0;
+    for (u32 i = 0; i < at; ++i)
+      if (utf8::startsCharacter(this.line[i]))
+        result += u8(this.line[i]) >= 0xF0 ? 2 : 1;
+    return result;
+  }
+
+  Ink inkOf(usize index) const
+  {
+    const Token& token = this.source.tokens[index];
+    switch (token.kind)
+    {
+      case TokenKind::Comment:
+        return Ink::Comment;
+      case TokenKind::Text:
+        return Ink::String;
+      case TokenKind::Number:
+        return Ink::Number;
+      case TokenKind::Sign:
+        return Ink::Text;
+      case TokenKind::Word:
+        std::StringView word = std::StringView(this.source.text).substr(token.offset, token.length);
+        bool beforeName = index + 1 < this.source.tokens.size() && this.source.tokens[index + 1].kind == TokenKind::Word;
+        return beforeName && isKeywordBeforeName(word) ? Ink::Keyword : inkOfWord(word, this.follows(index, '('));
+    }
+  }
+
+  bool follows(usize index, char sign) const
+  {
+    return index + 1 < this.source.tokens.size() && this.source.text[this.source.tokens[index + 1].offset] == sign;
+  }
+};

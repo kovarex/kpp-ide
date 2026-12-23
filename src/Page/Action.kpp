@@ -1,0 +1,18 @@
+// What a click on a row or on a piece of its text does.
+union enum class Action
+{
+  {
+    {None, void},
+    {OpenPackage, std::String},
+    {FoldPackage, std::String},
+    {OpenPlace, Place},
+    {OpenLine, CodePosition},
+    {ToggleCode, Place},
+    {SortBy, SortOrder},
+    {ShowShort, bool},
+    {ShowCode, bool},
+    {GoToName, CodePosition},
+    {Back, void},
+    {Forward, void}
+  }
+};

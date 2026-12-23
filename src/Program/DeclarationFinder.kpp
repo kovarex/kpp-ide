@@ -1,0 +1,57 @@
+class DeclarationFinder
+{
+  const Place& place;
+  const Declaration* best = nullptr;
+
+public:
+  // Null when the file has no declaration of that name.
+  static const Declaration* find(const SourceFile& file, const Place& place)
+  {
+    DeclarationFinder finder(place);
+    finder.search(file.declarations, "");
+    return finder.best;
+  }
+
+  // The declarations around a line, the outermost first.
+  static std::Vector<const Declaration*> around(const SourceFile& file, u32 line)
+  {
+    std::Vector<const Declaration*> result;
+    const std::Vector<Declaration>* level = &file.declarations;
+    while (level)
+    {
+      const std::Vector<Declaration>* next = nullptr;
+      for (const Declaration& declaration : *level)
+        if (line >= declaration.firstLine && line <= declaration.lastLine)
+        {
+          result.push_back(&declaration);
+          next = &declaration.children;
+          break;
+        }
+      level = next;
+    }
+    return result;
+  }
+
+private:
+  DeclarationFinder(const Place& place) : place(place) {}
+
+  u32 distance(const Declaration& declaration) const
+  {
+    return declaration.line > this.place.line ? declaration.line - this.place.line : this.place.line - declaration.line;
+  }
+
+  void search(const std::Vector<Declaration>& declarations, const std::String& around)
+  {
+    for (const Declaration& declaration : declarations)
+    {
+      std::String name = around.empty() ? declaration.name : around + "::" + declaration.name;
+      if (name == this.place.name)
+      {
+        if (!this.best || this.distance(declaration) < this.distance(*this.best))
+          this.best = &declaration;
+      }
+      else if (this.place.name.starts_with(name))
+        this.search(declaration.children, name);
+    }
+  }
+};

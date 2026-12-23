@@ -1,0 +1,12 @@
+// The program in example/, found from the folder the tests run in.
+std::filesystem::path exampleFolder() { return std::filesystem::absolute("example"); }
+
+std::String textOf(const Page& page)
+{
+  std::String result;
+  for (const Row& row : page.rows)
+    result << row.str() << "\n";
+  return result;
+}
+
+bool has(const std::String& text, std::StringView part) { return text.find(part) != std::String::npos; }

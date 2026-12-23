@@ -1,0 +1,2 @@
+// A small program that kpp-ide's tests browse.
+void build(Project& project) { project.executable("example", {"src"}); }
