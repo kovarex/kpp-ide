@@ -1,4 +1,37 @@
-private Color rgb(u32 value) { return Color{u8(value >> 16), u8(value >> 8), u8(value), 255}; }
+Color rgb(u32 value) { return Color{u8(value >> 16), u8(value >> 8), u8(value), 255}; }
+
+// `part` of the second color, the rest of the first one.
+private Color mix(Color a, Color b, f32 part)
+{
+  const auto one = [&](u8 x, u8 y) { return u8(std::lround(f32(x) + (f32(y) - f32(x)) * part)); };
+  return Color{one(a.r, b.r), one(a.g, b.g), one(a.b, b.b), 255};
+}
+
+// How bright it looks, 0 to 1 (WCAG's relative luminance).
+private f32 brightness(Color color)
+{
+  const auto linear = [](u8 value)
+  {
+    f32 part = f32(value) / 255.0f;
+    return part <= 0.04045f ? part / 12.92f : std::pow((part + 0.055f) / 1.055f, 2.4f);
+  };
+  return 0.2126f * linear(color.r) + 0.7152f * linear(color.g) + 0.0722f * linear(color.b);
+}
+
+f32 contrast(Color a, Color b)
+{
+  f32 x = brightness(a);
+  f32 y = brightness(b);
+  return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
+}
+
+// The color, moved to the text's until it can be read on the background.
+private Color readable(Color color, Color background, Color text)
+{
+  for (i32 i = 0; i < 10 && contrast(color, background) < Theme::READABLE; ++i)
+    color = mix(color, text, 0.2f);
+  return color;
+}
 
 struct Theme
 {
@@ -21,6 +54,8 @@ struct Theme
   Color link;
   Color chosen;
 
+  static constexpr f32 READABLE = 4.0f; // the least contrast of code with what is behind it
+
   static Theme dark()
   {
     return Theme{rgb(0x1E1F22), rgb(0x26282C), rgb(0x26282C), rgb(0x2F4562), rgb(0x2B2D31), rgb(0x6B7A90),
@@ -33,6 +68,41 @@ struct Theme
     return Theme{rgb(0xFFFFFF), rgb(0xF2F3F5), rgb(0xF5F6F8), rgb(0xCFE2FA), rgb(0xEEF1F5), rgb(0x93A3B8),
                  rgb(0xD5D8DD), rgb(0x1F2328), rgb(0x6A717C), rgb(0x000000), rgb(0x1748B5), rgb(0x0F7562),
                  rgb(0x74531F), rgb(0xA31515), rgb(0x2E6B1F), rgb(0x4C7A45), rgb(0x1A5FC4), rgb(0x000000)};
+  }
+
+  // From a terminal's colors.
+  static Theme of(const ColorFile& colors)
+  {
+    Color background = colors.find({"background"}, rgb(0x1E1F22));
+    Color text = readable(colors.find({"foreground"}, rgb(0xD4D6DB)), background,
+                          brightness(background) > 0.3f ? rgb(0x000000) : rgb(0xFFFFFF));
+    const auto ink = [&](std::InitializerList<const char*> names)
+    {
+      return readable(colors.find(names, text), background, text);
+    };
+    Color accent = ink({"accent", "blue", "color4"});
+    Theme result = Theme::dark();
+    result.background = background;
+    result.side = mix(background, text, 0.05f);
+    result.code = mix(background, text, 0.05f);
+    result.hovered = mix(background, text, 0.09f);
+    result.selected = mix(background, accent, 0.25f);
+    result.bar = mix(background, text, 0.4f);
+    result.line = mix(background, text, 0.2f);
+    result.text = text;
+    result.dim = readable(mix(background, text, 0.6f), background, text);
+    result.title = ink({"bright_foreground", "color15", "foreground"});
+    if (contrast(result.title, background) < contrast(text, background))
+      result.title = text;
+    result.chosen = result.title;
+    result.keyword = ink({"magenta", "color5"});
+    result.type = ink({"cyan", "color6"});
+    result.function = ink({"blue", "color4"});
+    result.string = ink({"green", "color2"});
+    result.number = ink({"orange", "color11", "yellow", "color3"});
+    result.comment = readable(mix(background, result.string, 0.65f), background, text);
+    result.link = accent;
+    return result;
   }
 
   Color of(Ink ink) const

@@ -144,7 +144,7 @@ private:
   {
     this.packages.clear();
     this.top = std::makeUnique<Package>();
-    this.top->name = this.root.filename().u8string();
+    this.top->name = (this.root.has_filename() ? this.root : this.root.parent_path()).filename().u8string();
     this.packages[""] = this.top.get();
     std::Vector<SourceFile*> sorted;
     for (auto& [path, file] : this.files)

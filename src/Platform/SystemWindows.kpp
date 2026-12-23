@@ -11,7 +11,6 @@ std::WString widen(const std::String& text)
 namespace platform
 {
   // A web address or one of a program's own (`vscode://`), opened by the program that handles it.
-
   void openAddress(const std::String& address)
   {
     ShellExecuteW(nullptr, L"open", widen(address).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -22,6 +21,11 @@ namespace platform
     const char* folder = std::getenv("APPDATA");
     return std::filesystem::path(folder ? folder : ".") / "kpp-ide";
   }
+
+  // There is no omarchy.
+  std::Vector<std::filesystem::path> currentThemeFolders() { return {}; }
+  std::Vector<std::filesystem::path> themeFolders() { return {}; }
+  f32 desktopScale() { return 1.0f; } // (the window knows it)
 
   std::Vector<std::filesystem::path> fonts()
   {

@@ -1,0 +1,34 @@
+suite Themes
+{
+  bool isColor(Color color, u32 value) { return (u32(color.r) << 16 | u32(color.g) << 8 | color.b) == value; }
+
+  test NewerOmarchyColors
+  {
+    Theme theme = Theme::of(ColorFile::parse("mode = \"dark\"\n\naccent = \"#7aa2f7\"\nbackground = \"#1a1b26\"\n"
+                                             "foreground = \"#a9b1d6\"\ncyan = \"#449dab\"\n"));
+    check(isColor(theme.background, 0x1A1B26));
+    check(isColor(theme.text, 0xA9B1D6));
+    check(isColor(theme.link, 0x7AA2F7));
+    check(isColor(theme.type, 0x449DAB));
+  }
+
+  test OlderOmarchyColors
+  {
+    Theme theme = Theme::of(ColorFile::parse("background = \"#1A1B26\"\r\nforeground = \"#a9b1d6\"\r\ncolor2 = \"#9ece6a\"\r\n"));
+    check(isColor(theme.background, 0x1A1B26));
+    check(isColor(theme.string, 0x9ECE6A));
+  }
+
+  test WeakColorsAreMadeReadable
+  {
+    Theme theme = Theme::of(ColorFile::parse("background = \"#ffffff\"\nforeground = \"#000000\"\ngreen = \"#eeeeee\"\n"));
+    check(contrast(theme.string, theme.background) >= Theme::READABLE);
+    check(contrast(theme.comment, theme.background) >= Theme::READABLE);
+  }
+
+  test NameOfNoTheme
+  {
+    check(!themes::find("no such theme"));
+    check(themes::find(themes::AUTO).has_value());
+  }
+}

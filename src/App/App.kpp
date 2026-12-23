@@ -1,39 +1,38 @@
-// The window: the packages on the left, a page on the right, the address and the search above, a line of news below.
+// The window: a page, on its left the list one level above it, the address and the search above, a line of news below.
 class App
 {
   Settings settings;
   Program program;
   PageContext context;
-  PageContext treeContext;
   LanguageServer server;
   History history;
-  TreePage tree;
+  ParentPage parent;
   SearchField search;
   MonoFont font;
   Theme theme;
-  RowView treeView;
+  RowView parentView;
   RowView pageView;
   Row address;
+  i32 parentColumns = 0; // its width when it was made
   std::String news;
   bool hasFocus = true;
   bool dragsThumb = false;
-  bool dragsTree = false;
+  bool dragsEdge = false;
   const Page* askedFrom = nullptr; // the page the waiting question came from
   std::String dropped;             // a folder dropped on the window, to open instead
 
   static constexpr i32 WHEEL_ROWS = 3;
   static constexpr i32 SEARCH_COLUMNS = 34;
   static constexpr const char* HINT =
-    "click: open   right click: uses   type: search   Backspace: back   Ctrl+E: edit   Ctrl+wheel: text size   F9: light or dark";
+    "click: open   right click: uses   type: search   Backspace: back   Ctrl+E: edit   Ctrl+wheel: text size   F9: theme";
 
 public:
   // The window is there already.
   App(const Settings& settings, const std::filesystem::path& root)
-    : settings(settings), program(root), context(this.program), treeContext(this.program), server(this.program)
+    : settings(settings), program(root), context(this.program), server(this.program)
   {
     this.loadFont();
     this.setTheme();
-    this.tree.setCurrent("");
     this.show(std::makeUnique<PackagePage>(this.startPackage()));
   }
 
@@ -73,9 +72,6 @@ public:
       case Action::Tag::None:
       case Action::Tag::OpenPackage:
         this.show(std::makeUnique<PackagePage>(action[Action::Tag::OpenPackage]));
-      case Action::Tag::FoldPackage:
-        this.tree.act(action);
-        this.rebuildTree();
       case Action::Tag::OpenPlace:
         this.show(std::makeUnique<OutlinePage>(action[Action::Tag::OpenPlace]));
       case Action::Tag::OpenLine:
@@ -87,8 +83,10 @@ public:
       case Action::Tag::Forward:
         this.go(1);
       case Action::Tag::ToggleCode, Action::Tag::SortBy, Action::Tag::ShowShort, Action::Tag::ShowCode:
-        if (this.currentPage().act(action))
+        if (this.currentPage().act(action, this.context))
           this.rebuild();
+      case Action::Tag::UseTheme:
+        this.useTheme(action[Action::Tag::UseTheme]);
     }
   }
 
@@ -188,10 +186,10 @@ public:
     BeginDrawing();
     ClearBackground(this.theme.background);
     Vector2 mouse = GetMousePosition();
-    if (this.settings.showTree)
+    if (this.settings.showParent)
     {
-      DrawRectangle(this.treeView.x, this.treeView.y, this.treeView.width, this.treeView.height, this.theme.side);
-      this.treeView.draw(this.tree, this.font, this.theme, mouse);
+      DrawRectangle(this.parentView.x, this.parentView.y, this.parentView.width, this.parentView.height, this.theme.side);
+      this.parentView.draw(this.parent, this.font, this.theme, mouse);
     }
     this.pageView.draw(this.currentPage(), this.font, this.theme, mouse);
     this.drawTop(mouse);
@@ -204,11 +202,12 @@ public:
     i32 width = GetScreenWidth();
     i32 top = this.topHeight();
     i32 height = std::max(1, GetScreenHeight() - top - this.font.getHeight() - 4);
-    i32 treeWidth = this.settings.showTree ? this.settings.treeColumns * this.font.getWidth() + 2 * RowView::PADDING : 0;
-    treeWidth = std::min(treeWidth, width / 2);
-    this.treeView = RowView{0, top, treeWidth, height};
-    this.pageView = RowView{treeWidth, top, width - treeWidth, height};
-    if (this.context.columns != this.pageView.columns(this.font) || this.treeContext.columns != this.treeView.columns(this.font))
+    i32 parentWidth = this.settings.showParent ? this.settings.parentColumns * this.font.getWidth() + 2 * RowView::PADDING : 0;
+    parentWidth = std::min(parentWidth, width / 2);
+    this.parentView = RowView{0, top, parentWidth, height};
+    this.pageView = RowView{parentWidth, top, width - parentWidth, height};
+    if (this.context.columns != this.pageView.columns(this.font) ||
+        this.parentColumns != this.parentView.columns(this.font))
       this.rebuild();
   }
 
@@ -216,14 +215,31 @@ private:
   // The folder most of a program is in.
   std::String startPackage() const { return this.program.package("src") ? "src" : ""; }
 
-  void setTheme() { this.theme = this.settings.light ? Theme::light() : Theme::dark(); }
+  // Again also when the window is chosen: omarchy's theme can be another one by then.
+  void setTheme()
+  {
+    std::Optional<Theme> theme = themes::find(this.settings.theme);
+    if (!theme)
+      this.news = std::toString("There is no theme ", this.settings.theme, "; F9 lists those there are.");
+    this.theme = theme ? *theme : *themes::find(themes::AUTO);
+  }
+
+  void useTheme(const std::String& name)
+  {
+    this.settings.theme = name;
+    this.setTheme();
+    if (ThemePage* page = dynamic_cast<ThemePage*>(&this.currentPage()))
+      page->chosen = name;
+    this.rebuild();
+  }
 
   void loadFont()
   {
     std::Vector<std::filesystem::path> files = platform::fonts();
     if (!this.settings.font.empty())
       files.insert(files.begin(), std::filesystem::path(this.settings.font));
-    this.font.load(files, std::max(8, i32(std::lround(f32(this.settings.fontSize) * GetWindowScaleDPI().y))));
+    f32 scale = std::max(GetWindowScaleDPI().y, platform::desktopScale());
+    this.font.load(files, std::max(8, i32(std::lround(f32(this.settings.fontSize) * scale))));
   }
 
   i32 topHeight() const { return this.font.getHeight() + 12; }
@@ -245,14 +261,13 @@ private:
     this.search.focused = this.search.focused && dynamic_cast<SearchPage*>(&this.currentPage());
     if (!this.search.focused)
       this.search.text.clear();
-    std::String path = this.currentPage().getPath();
-    if (dynamic_cast<OutlinePage*>(&this.currentPage()))
-      path = path.substr(0, path.rfind('/') == std::String::npos ? 0 : path.rfind('/'));
-    if (!path.empty())
-      this.tree.setCurrent(path);
+    if (OutlinePage* page = dynamic_cast<OutlinePage*>(&this.currentPage()))
+      this.parent.showAbove(page->getPlace());
+    else if (dynamic_cast<PackagePage*>(&this.currentPage()))
+      this.parent.showAbovePackage(this.currentPage().getPath());
     this.rebuild();
-    this.treeView.clampScroll(this.tree, this.font);
-    this.scrollTo(this.tree, this.treeView, this.tree.selected);
+    this.parentView.clampScroll(this.parent, this.font);
+    this.scrollTo(this.parent, this.parentView, this.parent.selected);
   }
 
   void rebuild()
@@ -261,14 +276,16 @@ private:
     this.currentPage().rebuild(this.context);
     this.pageView.clampScroll(this.currentPage(), this.font);
     this.makeAddress();
-    this.rebuildTree();
+    this.rebuildParent();
   }
 
-  void rebuildTree()
+  void rebuildParent()
   {
-    this.treeContext.columns = this.treeView.columns(this.font);
-    this.tree.rebuild(this.treeContext);
-    this.treeView.clampScroll(this.tree, this.font);
+    this.parentColumns = this.parentView.columns(this.font);
+    i32 columns = std::exchange(this.context.columns, this.parentColumns);
+    this.parent.rebuild(this.context);
+    this.context.columns = columns;
+    this.parentView.clampScroll(this.parent, this.font);
   }
 
   void makeAddress()
@@ -315,7 +332,10 @@ private:
   {
     bool focus = IsWindowFocused();
     if (focus && !this.hasFocus)
+    {
       this.refresh();
+      this.setTheme();
+    }
     this.hasFocus = focus;
   }
 
@@ -370,12 +390,10 @@ private:
     if (control && (IsKeyPressed(KEY_MINUS) || IsKeyPressed(KEY_KP_SUBTRACT)))
       this.changeFontSize(-1);
     if (control && IsKeyPressed(KEY_B))
-      this.settings.showTree = !this.settings.showTree;
+      this.settings.showParent = !this.settings.showParent;
     if (IsKeyPressed(KEY_F9))
-    {
-      this.settings.light = !this.settings.light;
-      this.setTheme();
-    }
+      if (!dynamic_cast<ThemePage*>(&this.currentPage()))
+        this.show(std::makeUnique<ThemePage>(themes::all(), this.settings.theme));
     if (IsKeyPressed(KEY_F5))
       this.refresh();
     if (!alt)
@@ -483,8 +501,8 @@ private:
     this.handleWheel(mouse);
     this.handleDrags(mouse);
     const Action* under = this.actionAt(mouse);
-    SetMouseCursor(this.isOnTreeEdge(mouse) ? MOUSE_CURSOR_RESIZE_EW : under ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !this.dragsThumb && !this.dragsTree)
+    SetMouseCursor(this.isOnEdge(mouse) ? MOUSE_CURSOR_RESIZE_EW : under ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !this.dragsThumb && !this.dragsEdge)
     {
       this.search.focused = this.isOnSearch(mouse);
       if (i32 row = this.pageView.rowAt(this.currentPage(), this.font, mouse); row >= 0)
@@ -517,16 +535,16 @@ private:
       this.currentPage().codeShift = std::max(0, this.currentPage().codeShift - steps * 8);
     else
     {
-      bool onTree = this.treeView.contains(mouse);
-      Page& page = onTree ? static_cast<Page&>(this.tree) : this.currentPage();
+      bool onParent = this.parentView.contains(mouse);
+      Page& page = onParent ? static_cast<Page&>(this.parent) : this.currentPage();
       page.scroll -= steps * This::WHEEL_ROWS;
-      (onTree ? this.treeView : this.pageView).clampScroll(page, this.font);
+      (onParent ? this.parentView : this.pageView).clampScroll(page, this.font);
     }
   }
 
-  bool isOnTreeEdge(Vector2 mouse) const
+  bool isOnEdge(Vector2 mouse) const
   {
-    return this.settings.showTree && mouse.y >= f32(this.treeView.y) && std::abs(mouse.x - f32(this.pageView.x)) < 4.0f;
+    return this.settings.showParent && mouse.y >= f32(this.parentView.y) && std::abs(mouse.x - f32(this.pageView.x)) < 4.0f;
   }
 
   void handleDrags(Vector2 mouse)
@@ -534,16 +552,16 @@ private:
     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT))
     {
       this.dragsThumb = false;
-      this.dragsTree = false;
+      this.dragsEdge = false;
       return;
     }
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
     {
-      this.dragsTree = this.isOnTreeEdge(mouse);
-      this.dragsThumb = !this.dragsTree && this.pageView.isOnScrollBar(mouse);
+      this.dragsEdge = this.isOnEdge(mouse);
+      this.dragsThumb = !this.dragsEdge && this.pageView.isOnScrollBar(mouse);
     }
-    if (this.dragsTree)
-      this.settings.treeColumns = std::clamp(i32(mouse.x) / this.font.getWidth(), 10, 100);
+    if (this.dragsEdge)
+      this.settings.parentColumns = std::clamp(i32(mouse.x) / this.font.getWidth(), 10, 100);
     if (this.dragsThumb)
     {
       Page& page = this.currentPage();
@@ -565,7 +583,7 @@ private:
       const Span* span = this.addressView().spanAt(this.address, 0, this.font, mouse);
       return span && span->action != Action::Tag::None ? &span->action : nullptr;
     }
-    for (auto [view, page] : {std::Pair<const RowView*, const Page*>(&this.treeView, &this.tree),
+    for (auto [view, page] : {std::Pair<const RowView*, const Page*>(&this.parentView, &this.parent),
                               std::Pair<const RowView*, const Page*>(&this.pageView, &this.currentPage())})
       if (i32 index = view->rowAt(*page, this.font, mouse); index >= 0)
       {

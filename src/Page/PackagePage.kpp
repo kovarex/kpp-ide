@@ -2,7 +2,6 @@
 class PackagePage : public Page
 {
   std::String path;
-  SortOrder order = SortOrder::Name;
   std::Vector<Place> open;
 
 public:
@@ -10,10 +9,10 @@ public:
   virtual std::String getPath() const override { return this.path; }
   virtual std::String getName() const override { return ""; }
 
-  virtual bool act(const Action& action) override
+  virtual bool act(const Action& action, PageContext& context) override
   {
     if (action == Action::Tag::SortBy)
-      this.order = action[Action::Tag::SortBy];
+      context.packageOrder = action[Action::Tag::SortBy];
     else if (action == Action::Tag::ToggleCode)
       togglePlace(this.open, action[Action::Tag::ToggleCode]);
     else
@@ -34,11 +33,11 @@ protected:
     i32 end = title.put(DeclarationRows::MARGIN, 60, package->name, Ink::Title);
     i32 orderColumn = std::max(end + 2, context.columns - DeclarationRows::MARGIN - SORT_ORDERS_WIDTH);
     title.put(end + 2, orderColumn - end - 4, package->description, Ink::Comment);
-    putSortOrders(title, orderColumn, this.order);
+    putSortOrders(title, orderColumn, context.packageOrder);
     this.addPackages(context, *package);
 
     DeclarationRows list(this.rows, context);
-    list.order = this.order;
+    list.order = context.packageOrder;
     list.showPlaces = true;
     list.open = &this.open;
     for (const SourceFile* file : package->files)
@@ -63,22 +62,16 @@ private:
 
     Row& heading = DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), DeclarationRows::NAME_COLUMN);
     DeclarationRows::putSizeHeads(heading);
-    std::Vector<const Package*> sorted;
     i32 nameWidth = 12;
     u32 largest = 1;
     for (const Package^& inner : package.packages)
     {
-      sorted.push_back(inner.get());
       nameWidth = std::max(nameWidth, utf8::length(inner->name));
       largest = std::max(largest, inner->allLines);
     }
-    std::stableSort(sorted.begin(), sorted.end(), [&this](const Package* a, const Package* b)
-    {
-      return this.order == SortOrder::Largest ? a->allLines > b->allLines : isBeforeByName(a->name, b->name);
-    });
     i32 textColumn = DeclarationRows::NAME_COLUMN + nameWidth + 2;
     heading.put(textColumn, 60, "what it is, or its largest types", Ink::Dim);
-    for (const Package* inner : sorted)
+    for (const Package* inner : sortedPackages(package, context.packageOrder))
     {
       Row& row = this.addRow();
       row.action = Action::OpenPackage(inner->path);

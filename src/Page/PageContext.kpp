@@ -6,6 +6,8 @@ class PageContext
 public:
   Program& program;
   i32 columns = 120; // the page's width
+  SortOrder packageOrder = SortOrder::Name; // of what packages have
+  SortOrder typeOrder = SortOrder::File;    // of what types and files have
 
   PageContext(Program& program) : program(program) {}
   void forgetTexts() { this.texts.clear(); }

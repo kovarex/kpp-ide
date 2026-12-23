@@ -102,6 +102,25 @@ public:
                         [](const Declaration& d) { return isOf(d, DeclarationKind::Function, Access::Private); });
   }
 
+  // Only the names, for a narrow list: in the order of the page that has all about them.
+  void addNames(bool ofClass)
+  {
+    const auto isType = [](const Declaration& d) { return d.kind.isScope(); };
+    if (!ofClass)
+      this.addNamesOf("Types", isType);
+    this.addNamesOf("Tests", [](const Declaration& d) { return d.kind == DeclarationKind::Test; });
+    if (!ofClass)
+      this.addNamesOf("Functions", [](const Declaration& d) { return d.kind == DeclarationKind::Function; });
+    this.addNamesOf("Values", [](const Declaration& d) { return d.kind == DeclarationKind::Enumerator; });
+    this.addNamesOf("Data", [](const Declaration& d) { return d.kind == DeclarationKind::Variable; });
+    if (ofClass)
+    {
+      this.addNamesOf("Methods", [](const Declaration& d) { return d.kind == DeclarationKind::Function; });
+      this.addNamesOf("Types", isType);
+    }
+    this.addNamesOf("Aliases", [](const Declaration& d) { return d.kind == DeclarationKind::Alias; });
+  }
+
   static Row& addHeading(std::Vector<Row>& rows, std::StringView text, usize count, i32 column)
   {
     if (!rows.empty() && rows.back().kind != RowKind::Empty)
@@ -111,6 +130,13 @@ public:
     i32 end = row.put(column, 30, text, Ink::Title);
     row.put(end + 1, 10, std::toString(count), Ink::Dim);
     return row;
+  }
+
+  static void putNameAndLines(Row& row, i32 columns, std::StringView name, Ink ink, std::StringView lines)
+  {
+    i32 width = utf8::length(lines);
+    row.put(1, columns - width - 2, name, ink);
+    row.putRight(columns - width, width, lines, Ink::Dim);
   }
 
   static void putSizeHeads(Row& heading)
@@ -182,8 +208,6 @@ private:
 
   Place placeOf(const Item& item) const { return Place{item.path, item.name, item.declaration->line}; }
 
-  // An unnamed one is shown by its kind.
-
   std::String shownName(const Item& item) const
   {
     return item.name.empty() ? std::String("(unnamed)") : item.name.substr(this.nameStart(item));
@@ -244,6 +268,24 @@ private:
       else
         this.putComment(row, std::max(end, column + nameWidth) + 2, declaration);
       this.addCode(item, declaration.children.empty());
+    }
+  }
+
+  void addNamesOf(std::StringView title, bool (*wanted)(const Declaration&))
+  {
+    std::Vector<Item> found = this.chosen(wanted);
+    if (found.empty())
+      return;
+    This::addHeading(this.rows, title, found.size(), 1);
+    for (const Item& item : found)
+    {
+      const Declaration& declaration = *item.declaration;
+      bool isType = declaration.kind.isScope();
+      CodePosition position{item.path, declaration.line, 0, declaration.name};
+      Row& row = this.entry(item, isType ? Action::OpenPlace(this.placeOf(item)) : Action::OpenLine(position));
+      bool hasLines = isType || declaration.kind.isFunction();
+      This::putNameAndLines(row, this.context.columns, this.shownName(item), isType ? Ink::Type : Ink::Text,
+                            hasLines ? withThousands(declaration.lineCount()) : std::String());
     }
   }
 

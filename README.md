@@ -3,13 +3,15 @@
 A browser for [kpp](https://github.com/kovarex/kpp) code, written in kpp. It shows a program the way one looks for things in it:
 packages, the classes in them, the data and methods of a class, and a method's code opened where it is listed.
 
-`kpp-ide [FOLDER]` opens the program in the folder; without one, the program the current folder is in, or the one opened last. A folder dropped on the window is opened
-instead.
+`kpp-ide [FOLDER]` opens the program in the folder; without one, the program the current folder is in, or the one opened last. A folder
+dropped on the window is opened instead.
 
-- **A package** lists the packages in it and its types, each with two numbers: how many lines it has, and how many
-  things are directly inside it (packages and types in a package; data, methods and types in a class). The comment is beside them. A `README.md` in a package's folder gives its description.
+- **A package** lists the packages in it and its types, each with two numbers: how many lines it has, and how
+  many things are directly inside it (packages and types in a package; data, methods and types in a class). A `README.md` in a
+  package's folder gives its description.
 - **A class** reads as a header does: its data with types, defaults and comments, then its methods. The number and the bar before a
   method are how many lines it has (a full bar is 100 or more). A click opens its code in place, another closes it.
+- **On the left** is the list one level up: of the package around a package or a class, or of the class around an inner class.
 - **Every entry is one line**; what does not fit is cut.
 
 | | |
@@ -23,13 +25,15 @@ instead.
 | Shift+F12 | the uses of the selected entry |
 | Ctrl+wheel, Ctrl+plus, Ctrl+minus | the text's size |
 | Shift+wheel | move long code sideways |
-| Ctrl+B, F9, F5 | the packages beside the page, light or dark, read changed files (it also does when its window is chosen) |
+| Ctrl+B, F9, F5 | the list beside the page, the themes, read changed files (it also does when its window is chosen) |
 
 It reads the files itself, so a program is there at once and needs little memory. For what only the compiler knows (which of several
 functions of a name is called, where something is used) it asks `kpp --lsp`, which it starts at the first such question.
 
 Settings are in `%APPDATA%\kpp-ide\settings.ini` (Linux: `~/.config/kpp-ide/settings.ini`), written when it closes: `editor` is the
-address that opens a line, VS Code's by default, and `font` a `.ttf` file whose characters are all as wide.
+address that opens a line, VS Code's by default, and `font` a `.ttf` file whose characters are all as wide. `theme` is what F9 chooses: `auto` is the theme
+[omarchy](https://omarchy.org) has now and follows it (dark where there is no omarchy); the others are `dark`, `light`, the name of an
+omarchy theme, or a `colors.toml` file.
 
 ## Building
 

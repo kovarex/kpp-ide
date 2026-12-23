@@ -5,11 +5,11 @@ public:
   std::String project;                               // the folder opened last
   i32 fontSize = 16;                                 // in pixels of a screen at 100 %
   std::String font;                                  // a .ttf file; empty for the system's
-  bool light = false;
+  std::String theme = themes::AUTO;                  // see Themes.kpp
   i32 windowWidth = 1400;
   i32 windowHeight = 900;
-  i32 treeColumns = 30;
-  bool showTree = true;
+  i32 parentColumns = 34;                            // the list beside the page
+  bool showParent = true;
   std::String editor = "vscode://file/{file}:{line}"; // what opens a line for editing
 
   static std::filesystem::path place() { return platform::settingsFolder() / "settings.ini"; }
@@ -31,8 +31,8 @@ public:
       usize equals = line.find('=');
       if (equals == std::StringView::npos)
         continue;
-      std::StringView name = This::trimmed(line.substr(0, equals));
-      std::StringView value = This::trimmed(line.substr(equals + 1));
+      std::StringView name = trimmed(line.substr(0, equals));
+      std::StringView value = trimmed(line.substr(equals + 1));
       for constexpr (auto member : members(Settings))
         if (name == member.name)
           This::read(result.[member], value);
@@ -40,7 +40,7 @@ public:
     result.fontSize = std::clamp(result.fontSize, 8, 48);
     result.windowWidth = std::clamp(result.windowWidth, 400, 10000);
     result.windowHeight = std::clamp(result.windowHeight, 300, 10000);
-    result.treeColumns = std::clamp(result.treeColumns, 10, 100);
+    result.parentColumns = std::clamp(result.parentColumns, 10, 100);
     return result;
   }
 
@@ -61,15 +61,6 @@ public:
   }
 
 private:
-  static std::StringView trimmed(std::StringView text)
-  {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
-      text = text.substr(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r'))
-      text = text.substr(0, text.size() - 1);
-    return text;
-  }
-
   static void read(std::String& out, std::StringView value) { out = std::String(value); }
   static void read(bool& out, std::StringView value) { out = value == "true"; }
 

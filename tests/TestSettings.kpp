@@ -5,16 +5,16 @@ suite SettingsFile
     Settings settings;
     settings.project = "C:/a folder/game";
     settings.fontSize = 20;
-    settings.light = true;
-    settings.showTree = false;
+    settings.theme = "tokyo-night";
+    settings.showParent = false;
     settings.editor = "editor://open?file={file}&line={line}";
     std::String text = settings.toText();
-    check(has(text, "light = true\n"), text);
+    check(has(text, "theme = tokyo-night\n"), text);
     Settings read = Settings::parse(text);
     check(read.project == settings.project);
     check(read.fontSize == 20);
-    check(read.light);
-    check(!read.showTree);
+    check(read.theme == "tokyo-night");
+    check(!read.showParent);
     check(read.editor == settings.editor);
   }
 

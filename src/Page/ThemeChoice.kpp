@@ -1,0 +1,5 @@
+struct ThemeChoice
+{
+  std::String name; // as in the settings
+  std::String about;
+};

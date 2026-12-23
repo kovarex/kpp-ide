@@ -73,9 +73,13 @@ jobs:
           strip build/release/kpp-ide
       - name: Test
         run: xvfb-run -a -s "-screen 0 1920x1080x24" kpp --no-server --test kpp-ide-tests release -- --jobs 1
-      - name: Screenshot
+      - name: Screenshot, in the colors of omarchy's theme and at its scale
         run: |
-          xvfb-run -a -s "-screen 0 1920x1080x24" build/release/kpp-ide . --open RowView --size 1300x800 --screenshot screenshot.png
+          mkdir -p ~/.local/state/omarchy/current/theme
+          echo tokyo-night > ~/.local/state/omarchy/current/theme.name
+          printf '%s = "%s"\n' background '#1a1b26' foreground '#a9b1d6' accent '#7aa2f7' magenta '#ad8ee6' cyan '#449dab' \
+            blue '#7aa2f7' green '#9ece6a' orange '#eb927b' > ~/.local/state/omarchy/current/theme/colors.toml
+          xvfb-run -a -s "-screen 0 1920x1080x24" env GDK_SCALE=1.25 build/release/kpp-ide . --open RowView --size 1600x900 --screenshot screenshot.png
       - name: Pack
         run: tar -czf kpp-ide-linux-x64.tar.gz -C build/release kpp-ide
       - uses: actions/upload-artifact@v4

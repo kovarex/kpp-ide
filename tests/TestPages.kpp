@@ -63,14 +63,49 @@ suite Pages
                                     [](const Row& row) { return row.place.name == "Belt::update"; });
     require(update != page.rows.end());
     Action toggle = update->action;
-    check(page.act(toggle));
+    check(page.act(toggle, this.context));
     page.rebuild(this.context);
     check(page.rows.size() == closed + 7);
     check(has(textOf(page), "16  virtual void update() override"));
     check(has(textOf(page), "18    for (i32& item : this.items)"));
-    page.act(toggle);
+    page.act(toggle, this.context);
     page.rebuild(this.context);
     check(page.rows.size() == closed);
+  }
+
+  test ParentOfAClassIsItsPackage : PageFixture
+  {
+    this.context.columns = 34;
+    ParentPage parent;
+    parent.showAbove(Place{"src/Belt/Belt.kpp", "Belt"});
+    parent.rebuild(this.context);
+    check(parent.rows[0].str() == " Belt", textOf(parent));
+    require(parent.selected > 0);
+    check(has(parent.rows[parent.selected].str(), "Belt"));
+    check(has(parent.rows[parent.selected].str(), "32"));
+  }
+
+  test ParentOfAPackageIsThePackageAroundIt : PageFixture
+  {
+    this.context.columns = 34;
+    ParentPage parent;
+    parent.showAbovePackage("src/Belt");
+    parent.rebuild(this.context);
+    check(parent.rows[0].str() == " src", textOf(parent));
+    require(parent.selected > 0);
+    check(has(parent.rows[parent.selected].str(), "Belt"));
+    check(has(textOf(parent), "main"));
+    parent.showAbovePackage("");
+    parent.rebuild(this.context);
+    check(parent.rows.size() == 1);
+  }
+
+  test OrderIsSharedWithTheParent : PageFixture
+  {
+    PackagePage page("src");
+    page.act(Action::SortBy(SortOrder::Largest), this.context);
+    check(this.context.packageOrder == SortOrder::Largest);
+    check(this.context.typeOrder == SortOrder::File);
   }
 
   test SearchFindsTheNameFirst : PageFixture

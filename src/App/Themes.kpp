@@ -1,0 +1,71 @@
+// The themes there are, by the name the settings have: `auto`, `dark`, `light`, one of omarchy's, or a colors.toml file.
+namespace themes
+{
+  constexpr const char* AUTO = "auto";
+
+  // Nothing when there is no such theme.
+  std::Optional<Theme> find(const std::String& name)
+  {
+    if (name == "dark")
+      return Theme::dark();
+    if (name == "light")
+      return Theme::light();
+    if (name == AUTO)
+    {
+      for (const std::filesystem::path& folder : platform::currentThemeFolders())
+        if (std::Optional<Theme> theme = read(folder / "theme" / "colors.toml"))
+          return theme;
+      return Theme::dark();
+    }
+    if (name.ends_with(".toml"))
+      return read(std::filesystem::path(name));
+    for (const std::filesystem::path& folder : platform::themeFolders())
+      if (std::Optional<Theme> theme = read(folder / name / "colors.toml"))
+        return theme;
+    return std::nullopt;
+  }
+
+  std::Vector<ThemeChoice> all()
+  {
+    std::Vector<ThemeChoice> result;
+    std::String current = currentName();
+    result.push_back(ThemeChoice{AUTO, current.empty() ? std::String("the theme of omarchy, dark where there is none")
+                                                       : std::toString("the theme omarchy has now: ", current)});
+    result.push_back(ThemeChoice{"dark", "kpp-ide's own"});
+    result.push_back(ThemeChoice{"light", "kpp-ide's own"});
+    std::Vector<std::String> names;
+    std::ErrorCode error;
+    for (const std::filesystem::path& folder : platform::themeFolders())
+      for (std::filesystem::directory_iterator entry(folder, error), end; !error && entry != end; entry.increment(error))
+      {
+        std::ErrorCode ignored;
+        if (std::filesystem::exists(entry->path() / "colors.toml", ignored))
+          names.push_back(entry->path().filename().u8string());
+      }
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
+    for (std::String& name : names)
+      result.push_back(ThemeChoice{std::move(name), "omarchy"});
+    return result;
+  }
+
+  // Of the theme omarchy has now; empty without omarchy.
+  std::String currentName()
+  {
+    for (const std::filesystem::path& folder : platform::currentThemeFolders())
+      if (std::Optional<std::String> name = readFile(folder / "theme.name"))
+        return std::String(trimmed(*name));
+    return "";
+  }
+
+  std::Optional<Theme> read(const std::filesystem::path& file)
+  {
+    std::Optional<std::String> text = readFile(file);
+    if (!text)
+      return std::nullopt;
+    ColorFile colors = ColorFile::parse(*text);
+    if (!colors.has("background") || !colors.has("foreground"))
+      return std::nullopt;
+    return Theme::of(colors);
+  }
+}

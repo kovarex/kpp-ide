@@ -1,0 +1,117 @@
+// The list one level above the page, beside it: of the package a package or a class is in, or of the class an inner class is in.
+// What the page shows is marked in it.
+class ParentPage : public Page
+{
+  Place shown; // a package has only a path
+  bool showsPackage = true;
+
+public:
+  virtual std::String getPath() const override { return ""; }
+  virtual std::String getName() const override { return ""; }
+
+  void showAbovePackage(const std::String& path)
+  {
+    this.shown = Place{path};
+    this.showsPackage = true;
+  }
+
+  void showAbove(const Place& place)
+  {
+    this.shown = place;
+    this.showsPackage = false;
+  }
+
+protected:
+  virtual void build(PageContext& context) override
+  {
+    this.selected = -1;
+    if (this.showsPackage)
+    {
+      const Package* package = context.program.package(this.shown.path);
+      if (package && package->parent)
+        this.addPackage(context, *package->parent);
+      else if (package)
+        this.addRow().put(1, context.columns - 1, package->name, Ink::Title);
+      return;
+    }
+    const SourceFile* file = context.program.file(this.shown.path);
+    if (!file)
+      return;
+    std::String outer = This::outerType(*file, this.shown);
+    if (!outer.empty())
+      this.addType(context, *file, outer);
+    else if (const Package* package = context.program.package(This::folderOf(file->path)))
+      this.addPackage(context, *package);
+  }
+
+private:
+  static std::String folderOf(const std::String& path)
+  {
+    usize slash = path.rfind('/');
+    return slash == std::String::npos ? std::String() : path.substr(0, slash);
+  }
+
+  // The name of the type or suite a place is in; empty when only namespaces are around it.
+  static std::String outerType(const SourceFile& file, const Place& place)
+  {
+    for (usize end = place.name.rfind("::"); end != std::String::npos && end > 0; end = place.name.rfind("::", end - 1))
+    {
+      Place outer{place.path, place.name.substr(0, end), place.line};
+      const Declaration* declaration = DeclarationFinder::find(file, outer);
+      if (declaration && declaration->kind.isScope() && declaration->kind != DeclarationKind::Namespace)
+        return outer.name;
+    }
+    return "";
+  }
+
+  void addPackage(PageContext& context, const Package& package)
+  {
+    this.addTitle(context, package.name, Action::OpenPackage(package.path));
+    if (!package.packages.empty())
+      DeclarationRows::addHeading(this.rows, "Packages", package.packages.size(), 1);
+    for (const Package* inner : sortedPackages(package, context.packageOrder))
+    {
+      Row& row = this.addRow();
+      row.action = Action::OpenPackage(inner->path);
+      DeclarationRows::putNameAndLines(row, context.columns, inner->name, Ink::Text, withThousands(inner->allLines));
+    }
+    DeclarationRows list(this.rows, context);
+    list.order = context.packageOrder;
+    for (const SourceFile* file : package.files)
+      list.add(file->declarations, file->path, "");
+    list.addNames(false);
+    this.mark();
+  }
+
+  void addType(PageContext& context, const SourceFile& file, const std::String& name)
+  {
+    Place place{file.path, name, this.shown.line};
+    const Declaration* type = DeclarationFinder::find(file, place);
+    this.addTitle(context, name, Action::OpenPlace(place));
+    DeclarationRows list(this.rows, context);
+    list.order = context.typeOrder;
+    list.add(type->children, file.path, name);
+    list.addNames(true);
+    this.mark();
+  }
+
+  void addTitle(PageContext& context, const std::String& name, Action action)
+  {
+    Row& row = this.addRow();
+    row.put(1, context.columns - 1, name, Ink::Title);
+    row.action = std::move(action);
+  }
+
+  void mark()
+  {
+    for (usize i = 1; i < this.rows.size() && this.selected < 0; ++i)
+    {
+      const Action& action = this.rows[i].action;
+      if (this.showsPackage ? action == Action::Tag::OpenPackage && action[Action::Tag::OpenPackage] == this.shown.path
+                            : action == Action::Tag::OpenPlace && this.isShown(action[Action::Tag::OpenPlace]))
+        this.selected = i32(i);
+    }
+  }
+
+  bool isShown(const Place& place) const { return place.path == this.shown.path && place.name == this.shown.name; }
+};

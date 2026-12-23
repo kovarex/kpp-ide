@@ -24,3 +24,15 @@ void togglePlace(std::Vector<Place>& open, const Place& place)
   else
     open.erase(found);
 }
+
+std::Vector<const Package*> sortedPackages(const Package& package, SortOrder order)
+{
+  std::Vector<const Package*> result;
+  for (const Package^& inner : package.packages)
+    result.push_back(inner.get());
+  std::stableSort(result.begin(), result.end(), [&](const Package* a, const Package* b)
+  {
+    return order == SortOrder::Largest ? a->allLines > b->allLines : isBeforeByName(a->name, b->name);
+  });
+  return result;
+}

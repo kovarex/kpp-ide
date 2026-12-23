@@ -1,0 +1,11 @@
+// Without the white space around it.
+std::StringView trimmed(std::StringView text)
+{
+  while (!text.empty() && isBlank(text.front()))
+    text = text.substr(1);
+  while (!text.empty() && isBlank(text.back()))
+    text = text.substr(0, text.size() - 1);
+  return text;
+}
+
+private bool isBlank(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }

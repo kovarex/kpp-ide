@@ -1,0 +1,57 @@
+// The colors of a colors.toml, as omarchy's themes have them: `name = "#rrggbb"` lines.
+class ColorFile
+{
+  std::HashMap<std::String, Color> colors;
+
+public:
+  static ColorFile parse(std::StringView rest)
+  {
+    ColorFile result;
+    while (!rest.empty())
+    {
+      usize end = std::min(rest.find('\n'), rest.size());
+      std::StringView line = rest.substr(0, end);
+      rest = rest.substr(std::min(end + 1, rest.size()));
+      usize equals = line.find('=');
+      if (equals == std::StringView::npos)
+        continue;
+      std::StringView value = This::unquoted(line.substr(equals + 1));
+      if (value.size() == 7 && value[0] == '#')
+        if (std::Optional<u32> number = This::hexadecimal(value.substr(1)))
+          result.colors[std::String(trimmed(line.substr(0, equals)))] = rgb(*number);
+    }
+    return result;
+  }
+
+  bool has(const std::String& name) const { return this.colors.contains(name); }
+
+  // The first of the names that is there: omarchy named them differently over time.
+  Color find(std::InitializerList<const char*> names, Color otherwise) const
+  {
+    for (const char* name : names)
+      if (auto found = this.colors.find(name); found != this.colors.end())
+        return found->second;
+    return otherwise;
+  }
+
+private:
+  static std::StringView unquoted(std::StringView text)
+  {
+    usize start = text.find('"');
+    usize end = start == std::StringView::npos ? start : text.find('"', start + 1);
+    return end == std::StringView::npos ? std::StringView() : text.substr(start + 1, end - start - 1);
+  }
+
+  static std::Optional<u32> hexadecimal(std::StringView digits)
+  {
+    u32 result = 0;
+    for (char c : digits)
+    {
+      char lower = c >= 'A' && c <= 'F' ? char(c - 'A' + 'a') : c;
+      if (!(lower >= '0' && lower <= '9' || lower >= 'a' && lower <= 'f'))
+        return std::nullopt;
+      result = result * 16 + u32(lower >= 'a' ? lower - 'a' + 10 : lower - '0');
+    }
+    return result;
+  }
+};

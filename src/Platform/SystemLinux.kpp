@@ -14,13 +14,37 @@ namespace platform
     }
   }
 
+  private std::filesystem::path homeFolder()
+  {
+    const char* home = std::getenv("HOME");
+    return std::filesystem::path(home ? home : ".");
+  }
+
   std::filesystem::path settingsFolder()
   {
     const char* folder = std::getenv("XDG_CONFIG_HOME");
     if (folder && *folder)
       return std::filesystem::path(folder) / "kpp-ide";
-    const char* home = std::getenv("HOME");
-    return std::filesystem::path(home ? home : ".") / ".config" / "kpp-ide";
+    return homeFolder() / ".config" / "kpp-ide";
+  }
+
+  // Where omarchy keeps the theme it has now (`theme/colors.toml`, `theme.name`): the newer place first.
+  std::Vector<std::filesystem::path> currentThemeFolders()
+  {
+    return {homeFolder() / ".local/state/omarchy/current", homeFolder() / ".config/omarchy/current"};
+  }
+
+  // Omarchy's themes, a folder each: the user's own first.
+  std::Vector<std::filesystem::path> themeFolders()
+  {
+    return {homeFolder() / ".config/omarchy/themes", homeFolder() / ".local/share/omarchy/themes", "/usr/share/omarchy/themes"};
+  }
+
+  // Of what the desktop wants programs to draw larger by when the X server does not say it, as under Hyprland.
+  f32 desktopScale()
+  {
+    const char* scale = std::getenv("GDK_SCALE");
+    return scale ? std::clamp(f32(std::atof(scale)), 1.0f, 4.0f) : 1.0f;
   }
 
   std::Vector<std::filesystem::path> fonts()

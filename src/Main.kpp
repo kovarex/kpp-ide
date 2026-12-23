@@ -1,4 +1,5 @@
-// kpp-ide [FOLDER] [--open NAME] [--screenshot FILE.png] [--size WIDTHxHEIGHT]: a kpp program's folder, or the one opened last.
+// kpp-ide [FOLDER] [--open NAME] [--screenshot FILE.png] [--size WIDTHxHEIGHT] [--theme NAME]: a kpp program's folder, or the
+// one opened last.
 // kpp-ide --outline FILE...: the files' declarations as text, for tools/compare_outline.py.
 i32 main(i32 argc, char** argv)
 {
@@ -17,6 +18,8 @@ i32 main(i32 argc, char** argv)
       name = arguments[++i];
     else if (arguments[i] == "--screenshot" && hasValue)
       screenshot = arguments[++i];
+    else if (arguments[i] == "--theme" && hasValue)
+      settings.theme = arguments[++i];
     else if (arguments[i] == "--size" && hasValue)
     {
       settings.windowWidth = numberOf(arguments[++i]);

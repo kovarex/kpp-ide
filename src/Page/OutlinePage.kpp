@@ -2,7 +2,6 @@
 class OutlinePage : public Page
 {
   Place place;
-  SortOrder order = SortOrder::File;
   bool showShort = true;
   bool showCode = false;
   std::Vector<Place> open;
@@ -21,10 +20,10 @@ public:
 
   void showWholeCode() { this.showCode = true; }
 
-  virtual bool act(const Action& action) override
+  virtual bool act(const Action& action, PageContext& context) override
   {
     if (action == Action::Tag::SortBy)
-      this.order = action[Action::Tag::SortBy];
+      context.typeOrder = action[Action::Tag::SortBy];
     else if (action == Action::Tag::ShowShort)
       this.showShort = action[Action::Tag::ShowShort];
     else if (action == Action::Tag::ShowCode)
@@ -62,7 +61,7 @@ protected:
       return;
     }
     DeclarationRows list(this.rows, context);
-    list.order = this.order;
+    list.order = context.typeOrder;
     list.showShort = this.showShort;
     list.open = &this.open;
     list.add(declarations, file->path, this.place.name);
@@ -101,7 +100,7 @@ private:
     column = putChoice(choices, column, "all its code", this.showCode, Action::ShowCode(true)) + 4;
     if (this.showCode)
       return;
-    column = putSortOrders(choices, column, this.order) + 4;
+    column = putSortOrders(choices, column, context.typeOrder) + 4;
     usize shortOnes = std::countIf(declarations.begin(), declarations.end(), [](const Declaration& d)
     {
       return d.kind.isFunction() && d.lineCount() <= DeclarationRows::SHORT_FUNCTION;
