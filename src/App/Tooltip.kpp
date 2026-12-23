@@ -1,0 +1,83 @@
+// The box beside the mouse with what is inside what is under it. It comes when the mouse stays there for a while, and goes with a
+// click, a key or the wheel.
+class Tooltip
+{
+  std::Optional<Action> about; // under the mouse
+  f64 since = 0;
+  bool isDue = false; // its time runs
+  PeekPage^ page;
+  RowView view;
+
+  static constexpr i32 BORDER = 4;
+  static constexpr i32 MAX_COLUMNS = 120;
+
+public:
+  bool isPending() const { return this.isDue; }
+  const Page* getPage() const { return this.page.get(); }
+
+  // Whether it is time to show it.
+  bool isTimeFor(const Action* under, bool hasMoved, i32 delay)
+  {
+    if (!under)
+    {
+      this.about.reset();
+      this.dismiss();
+      return false;
+    }
+    if (!this.about || !(*this.about == *under))
+    {
+      this.dismiss();
+      if (!hasMoved)
+        return false; // the page changed under it
+      this.about = *under;
+      this.since = GetTime();
+      this.isDue = true;
+    }
+    return this.isDue && GetTime() - this.since >= f64(delay) / 1000.0;
+  }
+
+  // Until the mouse is on something else.
+  void dismiss()
+  {
+    this.isDue = false;
+    this.page.reset();
+  }
+
+  // Under the row the mouse is on, or over it where there is more room.
+  void show(const Action& content, const Options& options, PageContext& context, const MonoFont& font, i32 mouseX, i32 rowTop)
+  {
+    this.isDue = false;
+    this.page.reset();
+    i32 inWindow = (GetScreenWidth() - 2 * This::BORDER) / font.getWidth() - 4;
+    PeekPage^ page = std::makeUnique<PeekPage>(content, options.tooltip);
+    i32 columns = std::exchange(context.columns, std::clamp(inWindow, 20, This::MAX_COLUMNS));
+    page->rebuild(context);
+    context.columns = columns;
+    if (page->rows.empty())
+      return;
+
+    i32 height = font.getHeight();
+    i32 below = rowTop + height + 2;
+    i32 roomBelow = GetScreenHeight() - below - 2 * This::BORDER;
+    i32 roomAbove = rowTop - 2 - 2 * This::BORDER;
+    i32 wanted = std::min(options.tooltipLines, i32(page->rows.size())) * height;
+    bool isBelow = wanted <= roomBelow || roomBelow >= roomAbove;
+    page->limitTo(std::max(1, std::min(options.tooltipLines, (isBelow ? roomBelow : roomAbove) / height)));
+    this.view.width = page->usedColumns() * font.getWidth() + 2 * RowView::PADDING + RowView::SCROLL_BAR;
+    this.view.height = i32(page->rows.size()) * height;
+    this.view.x = std::clamp(mouseX, This::BORDER, std::max(This::BORDER, GetScreenWidth() - this.view.width - This::BORDER));
+    this.view.y = isBelow ? below + This::BORDER : rowTop - 2 - This::BORDER - this.view.height;
+    this.page = std::move(page);
+  }
+
+  void draw(const MonoFont& font, const Theme& theme) const
+  {
+    if (!this.page)
+      return;
+    Rectangle box{f32(this.view.x - This::BORDER), f32(this.view.y - This::BORDER), f32(this.view.width + 2 * This::BORDER),
+                  f32(this.view.height + 2 * This::BORDER)};
+    DrawRectangleRec(box, theme.side);
+    this.view.draw(*this.page, font, theme, Vector2{-1.0f, -1.0f});
+    DrawRectangleLinesEx(box, 1.0f, theme.dim);
+  }
+};

@@ -3,6 +3,7 @@ class PackagePage : public Page
 {
   std::String path;
   std::Vector<Place> open;
+  bool showAliases = false;
 
 public:
   PackagePage(const std::String& path) : path(path) {}
@@ -11,9 +12,12 @@ public:
 
   virtual bool act(const Action& action) override
   {
-    if (action != Action::Tag::ToggleCode)
+    if (action == Action::Tag::ShowAliases)
+      this.showAliases = action[Action::Tag::ShowAliases];
+    else if (action == Action::Tag::ToggleCode)
+      togglePlace(this.open, action[Action::Tag::ToggleCode]);
+    else
       return false;
-    togglePlace(this.open, action[Action::Tag::ToggleCode]);
     return true;
   }
 
@@ -46,7 +50,7 @@ protected:
     list.addTypes();
     list.addFunctions(false);
     list.addData();
-    list.addAliases();
+    list.addAliasesToOpen(this.showAliases);
   }
 
 private:

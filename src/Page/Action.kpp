@@ -9,8 +9,9 @@ union enum class Action
     {ShowLine, u32}, // on the same page
     {ToggleCode, Place},
     {ShowCode, bool},
+    {ShowAliases, bool},
     {GoToName, CodePosition},
-    {UseTheme, std::String},
+    {SetOption, OptionValue},
     {Back, void},
     {Forward, void}
   }

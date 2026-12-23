@@ -1,5 +1,5 @@
-// kpp-ide [FOLDER] [--open NAME] [--screenshot FILE.png] [--size WIDTHxHEIGHT] [--theme NAME]: a kpp program's folder, or the
-// one opened last.
+// kpp-ide [FOLDER] [--open NAME] [--screenshot FILE.png] [--size WIDTHxHEIGHT] [--theme NAME] [--mouse XxY]: a kpp program's
+// folder, or the one opened last. A screenshot has the tooltip of what is at the mouse's place.
 // kpp-ide --outline FILE...: the files' declarations as text, for tools/compare_outline.py.
 i32 main(i32 argc, char** argv)
 {
@@ -7,7 +7,9 @@ i32 main(i32 argc, char** argv)
   if (!arguments.empty() && arguments[0] == "--outline")
     return printOutlines(arguments);
 
-  Settings settings = Settings::load();
+  OptionsFile options(OptionsFile::place());
+  State state = State::load();
+  std::Optional<Vector2> mouse;
   std::String folder;
   std::String name;
   std::String screenshot;
@@ -19,12 +21,17 @@ i32 main(i32 argc, char** argv)
     else if (arguments[i] == "--screenshot" && hasValue)
       screenshot = arguments[++i];
     else if (arguments[i] == "--theme" && hasValue)
-      settings.theme = arguments[++i];
+      options.options.theme = arguments[++i];
+    else if (arguments[i] == "--mouse" && hasValue)
+    {
+      f32 x = f32(numberOf(arguments[++i]));
+      mouse = Vector2{x, f32(numberOf(std::StringView(arguments[i]).substr(arguments[i].find('x') + 1)))};
+    }
     else if (arguments[i] == "--size" && hasValue)
     {
-      settings.windowWidth = numberOf(arguments[++i]);
+      state.windowWidth = numberOf(arguments[++i]);
       usize times = arguments[i].find('x');
-      settings.windowHeight = times == std::String::npos ? 900 : numberOf(std::StringView(arguments[i]).substr(times + 1));
+      state.windowHeight = times == std::String::npos ? 900 : numberOf(std::StringView(arguments[i]).substr(times + 1));
     }
     else
       folder = arguments[i];
@@ -32,11 +39,11 @@ i32 main(i32 argc, char** argv)
 
   SetTraceLogLevel(LOG_WARNING);
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | (screenshot.empty() ? 0 : FLAG_WINDOW_HIDDEN));
-  InitWindow(settings.windowWidth, settings.windowHeight, "kpp-ide");
+  InitWindow(state.windowWidth, state.windowHeight, "kpp-ide");
   SetExitKey(KEY_NULL);
   while (true)
   {
-    App app(settings, projectFolder(folder, settings));
+    App app(options, state, projectFolder(folder, state));
     SetWindowTitle(std::toString(app.getProgram().getTop().name, " - kpp-ide").c_str());
     app.layOut();
     if (!name.empty())
@@ -44,13 +51,16 @@ i32 main(i32 argc, char** argv)
     if (screenshot.empty())
     {
       folder = app.run();
-      settings = app.getSettings();
-      settings.save();
+      options = app.getOptionsFile();
+      state = app.getState();
+      state.save();
       name.clear();
     }
     else
     {
       app.followReading();
+      if (mouse)
+        app.showTooltip(*mouse);
       app.draw();
       app.draw();
       Image image = LoadImageFromScreen();
@@ -78,13 +88,13 @@ private i32 printOutlines(const std::Vector<std::String>& arguments)
 
 // The one given; else the project the current folder is in (kpp-ide's own only when there is no other); else the one opened last;
 // else the current folder.
-private std::filesystem::path projectFolder(const std::String& given, const Settings& settings)
+private std::filesystem::path projectFolder(const std::String& given, const State& state)
 {
   std::ErrorCode error;
   if (!given.empty())
     return std::filesystem::absolute(std::filesystem::path(given), error).lexically_normal();
   std::filesystem::path current = std::filesystem::current_path();
-  bool hasLast = !settings.project.empty() && std::filesystem::exists(std::filesystem::path(settings.project), error);
+  bool hasLast = !state.project.empty() && std::filesystem::exists(std::filesystem::path(state.project), error);
   for (std::filesystem::path folder = current; ; folder = folder.parent_path())
   {
     if (std::filesystem::exists(folder / "build.kpp", error) && !(hasLast && isProgramIn(folder)))
@@ -93,7 +103,7 @@ private std::filesystem::path projectFolder(const std::String& given, const Sett
       break;
   }
   if (hasLast)
-    return std::filesystem::path(settings.project);
+    return std::filesystem::path(state.project);
   return current;
 }
 

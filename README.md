@@ -29,15 +29,25 @@ dropped on the window is opened instead.
 | Ctrl+wheel, Ctrl+plus, Ctrl+minus | the text's size |
 | Shift+wheel | move long code sideways |
 | Tab | the next view: default, or optimiser, where data shows its size in memory, as in `TransportLine[128]` |
-| Ctrl+B, F9, F5 | the list beside the page, the themes, read changed files (it also does when its window is chosen) |
+| Ctrl+B, F9, F5 | the list beside the page, the options, read changed files (it also does when its window is chosen) |
 
-It reads the files itself, so a program is there at once and needs little memory. For what only the compiler knows (which of several
-functions of a name is called, where something is used) it asks `kpp --lsp`, which it starts at the first such question.
+The mouse resting on something shows what is inside it: of a package or a class the list of what it has, of a method its code.
 
-Settings are in `%APPDATA%\kpp-ide\settings.ini` (Linux: `~/.config/kpp-ide/settings.ini`), written when it closes: `editor` is the
-address that opens a line, VS Code's by default, and `font` a `.ttf` file whose characters are all as wide. `theme` is what F9 chooses: `auto` is the theme
-[omarchy](https://omarchy.org) has now and follows it (dark where there is no omarchy); the others are `dark`, `light`, the name of an
-omarchy theme, or a `colors.toml` file.
+It reads the files itself, so a program is there at once. For what only the compiler knows (which of several functions of a name is
+called, where something is used, how large something is in memory) it asks `kpp`, which starts to read the program when kpp-ide
+opens.
+
+## Options
+
+F9 shows the options: the tooltip (what it shows, after how long, how many lines), the text's size and the theme. They are in
+`~/.config/kpp-ide/options.ini` (Windows: `%APPDATA%\kpp-ide\options.ini`), written when one is changed. Nothing of one computer
+is in that file, so it can be shared between computers, for example as a link to a file in a folder they share or in a repository
+of settings; kpp-ide reads it again when its window is chosen. The window's size and the last folder are elsewhere, in
+`~/.local/state/kpp-ide` (`%LOCALAPPDATA%\kpp-ide`).
+
+Two options are only in the file: `editor` is the address that opens a line, VS Code's by default, and `font` a `.ttf` file whose
+characters are all as wide. The theme `auto` is the one [omarchy](https://omarchy.org) has now and follows it (dark where there is
+no omarchy); the others are `dark`, `light`, the name of an omarchy theme, or a `colors.toml` file.
 
 ## Building
 

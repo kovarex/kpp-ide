@@ -81,6 +81,23 @@ public:
     this.addDataOf("Aliases", [](const Declaration& d) { return d.kind == DeclarationKind::Alias; });
   }
 
+  // Their heading, and they themselves only when they are asked for.
+  void addAliasesToOpen(bool isOpen)
+  {
+    usize count = this.chosen([](const Declaration& d) { return d.kind == DeclarationKind::Alias; }).size();
+    if (count == 0)
+      return;
+    usize before = this.rows.size();
+    if (isOpen)
+      this.addAliases();
+    else
+      this.heading("Aliases", count, This::MARGIN);
+    while (this.rows[before].kind != RowKind::Heading)
+      ++before;
+    this.rows[before].action = Action::ShowAliases(!isOpen);
+    this.rows[before].put(This::MARGIN + 14, 10, isOpen ? "hide" : "show", Ink::Link);
+  }
+
   void addFunctions(bool ofClass)
   {
     this.addFunctionsOf("Tests", [](const Declaration& d) { return d.kind == DeclarationKind::Test; });

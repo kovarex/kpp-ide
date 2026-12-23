@@ -20,6 +20,15 @@ namespace platform
     return std::filesystem::path(home ? home : ".");
   }
 
+  // For what is only of this computer.
+  std::filesystem::path stateFolder()
+  {
+    const char* folder = std::getenv("XDG_STATE_HOME");
+    if (folder && *folder)
+      return std::filesystem::path(folder) / "kpp-ide";
+    return homeFolder() / ".local" / "state" / "kpp-ide";
+  }
+
   std::filesystem::path settingsFolder()
   {
     const char* folder = std::getenv("XDG_CONFIG_HOME");

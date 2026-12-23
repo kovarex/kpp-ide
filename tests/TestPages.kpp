@@ -48,6 +48,26 @@ suite Pages
     PackagePage package("src/Belt");
     package.rebuild(this.context);
     check(has(textOf(package), "class   Ring<T, SIZE>"), textOf(package));
+    check(has(textOf(package), "Aliases 1"));
+    check(!has(textOf(package), "Rings ="));
+    package.act(Action::ShowAliases(true));
+    package.rebuild(this.context);
+    check(has(textOf(package), "Rings ="));
+  }
+
+  test OptionsPageMarksWhatIsChosen : PageFixture
+  {
+    Options options;
+    options.theme = "light";
+    OptionsPage page(options, "options.ini", {ThemeChoice{"dark", "always dark"}, ThemeChoice{"light", "always light"}});
+    page.rebuild(this.context);
+    std::String chosen;
+    for (const Row& row : page.rows)
+      for (const Span& span : row.spans)
+        if (span.ink == Ink::Chosen)
+          chosen << span.text << ";";
+    check(chosen == "what is inside;0.3 s;25;16;light;", chosen);
+    check(has(textOf(page), "  shows     what is inside  the code  nothing\n"), textOf(page));
   }
 
   test LongTypesAreNotCut : PageFixture

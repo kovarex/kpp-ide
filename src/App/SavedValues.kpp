@@ -1,0 +1,69 @@
+// A class's data as `name = value` lines of a text file.
+namespace savedValues
+{
+  // Takes the values the text has, and leaves the others as they are.
+  template<typename T>
+  void read(T& out, std::StringView text)
+  {
+    while (!text.empty())
+    {
+      std::StringView line = takeLine(text);
+      std::StringView name = nameIn(line);
+      for constexpr (auto member : members(T))
+        if (name == member.name)
+          readValue(out.[member], trimmed(line.substr(line.find('=') + 1)));
+    }
+  }
+
+  // Lines of the text there was that name none of the data stay: comments, and what a newer kpp-ide wrote.
+  template<typename T>
+  std::String write(const T& values, std::StringView before = "")
+  {
+    std::String result;
+    while (!before.empty())
+      if (std::StringView line = takeLine(before); !line.empty() && !isMember<T>(nameIn(line)))
+        result << line << "\n";
+    for constexpr (auto member : members(T))
+      result << member.name << " = " << values.[member] << "\n";
+    return result;
+  }
+
+  private template<typename T>
+  bool isMember(std::StringView name)
+  {
+    bool result = false;
+    for constexpr (auto member : members(T))
+      result |= name == member.name;
+    return result;
+  }
+
+  private std::StringView takeLine(std::StringView& text)
+  {
+    usize end = std::min(text.find('\n'), text.size());
+    std::StringView line = trimmed(text.substr(0, end));
+    text = text.substr(std::min(end + 1, text.size()));
+    return line;
+  }
+
+  // Empty for a line that sets nothing.
+  private std::StringView nameIn(std::StringView line)
+  {
+    usize equals = line.find('=');
+    return equals == std::StringView::npos ? std::StringView() : trimmed(line.substr(0, equals));
+  }
+
+  void readValue(std::String& out, std::StringView value) { out = std::String(value); }
+  void readValue(bool& out, std::StringView value) { out = value == "true"; }
+
+  void readValue(i32& out, std::StringView value)
+  {
+    if (!value.empty() && value[0] >= '0' && value[0] <= '9')
+      out = numberOf(value);
+  }
+
+  void readValue(TooltipContent& out, std::StringView value)
+  {
+    if (std::Optional<TooltipContent> content = TooltipContent::fromStr(std::String(value).c_str()))
+      out = *content;
+  }
+}

@@ -1,7 +1,9 @@
 // The window: a page, on its left the list one level above it, the address and the search above, a line of news below.
 class App
 {
-  Settings settings;
+  OptionsFile file;
+  State state;
+  Tooltip tooltip;
   Program program;
   PageContext context;
   LanguageServer server;
@@ -25,12 +27,12 @@ class App
   static constexpr i32 WHEEL_ROWS = 3;
   static constexpr i32 SEARCH_COLUMNS = 34;
   static constexpr const char* HINT =
-    "click a name: go there   beside it: its code   right click: uses   type: search   Tab: view   F9: theme";
+    "click a name: go there   beside it: its code   right click: uses   type: search   Tab: view   F9: options";
 
 public:
   // The window is there already.
-  App(const Settings& settings, const std::filesystem::path& root)
-    : settings(settings), program(root), context(this.program), server(this.program)
+  App(const OptionsFile& file, const State& state, const std::filesystem::path& root)
+    : file(file), state(state), program(root), context(this.program), server(this.program)
   {
     mouseButtons::watch();
     this.loadFont();
@@ -39,7 +41,9 @@ public:
     this.show(std::makeUnique<PackagePage>(this.startPackage()));
   }
 
-  const Settings& getSettings() const { return this.settings; }
+  const OptionsFile& getOptionsFile() const { return this.file; }
+  const State& getState() const { return this.state; }
+  const Page* getTooltip() const { return this.tooltip.getPage(); }
   Page& currentPage() { return this.history.current(); }
   Program& getProgram() { return this.program; }
   bool isWaiting() const { return this.server.isAsked(); }
@@ -50,10 +54,17 @@ public:
     EnableEventWaiting(); // it sleeps until something happens
     this.server.prepare();
     while (!WindowShouldClose() && this.dropped.empty())
+    {
       this.frame();
-    this.settings.windowWidth = GetScreenWidth();
-    this.settings.windowHeight = GetScreenHeight();
-    this.settings.project = this.program.getRoot().u8string();
+      SetTargetFPS(this.tooltip.isPending() ? 60 : 0);
+      if (this.tooltip.isPending())
+        DisableEventWaiting(); // its time runs out without an event
+      else
+        EnableEventWaiting();
+    }
+    this.state.windowWidth = GetScreenWidth();
+    this.state.windowHeight = GetScreenHeight();
+    this.state.project = this.program.getRoot().u8string();
     return this.dropped;
   }
 
@@ -68,12 +79,14 @@ public:
     this.handleDrop();
     this.handleKeys();
     this.handleMouse();
+    this.followMouse();
     this.followReading();
     this.draw();
   }
 
   void act(const Action& action)
   {
+    this.tooltip.dismiss();
     this.news.clear();
     switch (action.tag())
     {
@@ -92,11 +105,14 @@ public:
         this.go(-1);
       case Action::Tag::Forward:
         this.go(1);
-      case Action::Tag::ToggleCode, Action::Tag::ShowCode:
+      case Action::Tag::ToggleCode, Action::Tag::ShowCode, Action::Tag::ShowAliases:
         if (this.currentPage().act(action))
           this.rebuild();
-      case Action::Tag::UseTheme:
-        this.useTheme(action[Action::Tag::UseTheme]);
+      case Action::Tag::SetOption:
+        const OptionValue& option = action[Action::Tag::SetOption];
+        this.file.options.read(std::toString(option.name, " = ", option.value));
+        this.file.save();
+        this.useOptions();
     }
   }
 
@@ -229,6 +245,45 @@ public:
     this.makeAddress();
   }
 
+  // The tooltip of what is there, at once.
+  void showTooltip(Vector2 mouse)
+  {
+    const Action* under = this.contentAt(mouse);
+    if (!under)
+      return;
+    i32 top = this.pageView.y;
+    i32 height = this.font.getHeight();
+    this.tooltip.show(this.contentOf(*under), this.file.options, this.context, this.font, i32(mouse.x),
+                      top + (i32(mouse.y) - top) / height * height);
+  }
+
+  // What a tooltip shows of what an action goes to: a package, a class or a function; None when only the
+  // compiler knows.
+  Action contentOf(const Action& action)
+  {
+    if (action == Action::Tag::OpenPackage || action == Action::Tag::OpenPlace)
+      return action;
+    if (action == Action::Tag::ToggleCode)
+      return this.hasInside(action[Action::Tag::ToggleCode]) ? action : Action::None();
+    if (action == Action::Tag::OpenLine)
+    {
+      const CodePosition& position = action[Action::Tag::OpenLine];
+      const SourceFile* file = this.program.file(position.path);
+      Place place = file ? DeclarationFinder::placeAt(*file, position.line) : Place();
+      return this.hasInside(place) ? Action::OpenPlace(place) : Action::None();
+    }
+    if (action != Action::Tag::GoToName)
+      return Action::None();
+    CodePosition position = this.located(action[Action::Tag::GoToName]);
+    std::Optional<Symbol> symbol = LocalDefinition::find(this.program, this.context.textOf(position.path), position);
+    if (!symbol)
+      if (std::Vector<Symbol> named = NameSearch::named(this.program, position.name); named.size() == 1)
+        symbol = named[0];
+    if (!symbol || symbol->declaration->line == position.line && symbol->file->path == position.path)
+      return Action::None();
+    return Action::OpenPlace(DeclarationFinder::placeAt(*symbol->file, symbol->declaration->line));
+  }
+
   const Row& getAddress() const { return this.address; }
 
   void draw()
@@ -236,7 +291,7 @@ public:
     BeginDrawing();
     ClearBackground(this.theme.background);
     Vector2 mouse = GetMousePosition();
-    if (this.settings.showParent)
+    if (this.state.showParent)
     {
       DrawRectangle(this.parentView.x, this.parentView.y, this.parentView.width, this.parentView.height, this.theme.side);
       this.parentView.draw(this.parent, this.font, this.theme, mouse);
@@ -244,6 +299,7 @@ public:
     this.pageView.draw(this.currentPage(), this.font, this.theme, mouse);
     this.drawTop(mouse);
     this.drawBottom();
+    this.tooltip.draw(this.font, this.theme);
     EndDrawing();
   }
 
@@ -261,7 +317,7 @@ private:
     i32 width = GetScreenWidth();
     i32 top = this.topHeight();
     i32 height = std::max(1, GetScreenHeight() - top - this.font.getHeight() - 4);
-    i32 parentWidth = this.settings.showParent ? this.settings.parentColumns * this.font.getWidth() + 2 * RowView::PADDING : 0;
+    i32 parentWidth = this.state.showParent ? this.state.parentColumns * this.font.getWidth() + 2 * RowView::PADDING : 0;
     parentWidth = std::min(parentWidth, width / 2);
     this.parentView = RowView{0, top, parentWidth, height};
     this.pageView = RowView{parentWidth, top, width - parentWidth, height};
@@ -273,28 +329,27 @@ private:
   // Again also when the window is chosen: omarchy's theme can be another one by then.
   void setTheme()
   {
-    std::Optional<Theme> theme = themes::find(this.settings.theme);
+    std::Optional<Theme> theme = themes::find(this.file.options.theme);
     if (!theme)
-      this.news = std::toString("There is no theme ", this.settings.theme, "; F9 lists those there are.");
+      this.news = std::toString("There is no theme ", this.file.options.theme, "; F9 lists those there are.");
     this.theme = theme ? *theme : *themes::find(themes::AUTO);
   }
 
-  void useTheme(const std::String& name)
+  void useOptions()
   {
-    this.settings.theme = name;
     this.setTheme();
-    if (ThemePage* page = dynamic_cast<ThemePage*>(&this.currentPage()))
-      page->chosen = name;
+    this.loadFont();
+    this.placeViews();
     this.rebuild();
   }
 
   void loadFont()
   {
     std::Vector<std::filesystem::path> files = platform::fonts();
-    if (!this.settings.font.empty())
-      files.insert(files.begin(), std::filesystem::path(this.settings.font));
+    if (!this.file.options.font.empty())
+      files.insert(files.begin(), std::filesystem::path(this.file.options.font));
     f32 scale = std::max(GetWindowScaleDPI().y, platform::desktopScale());
-    this.font.load(files, std::max(8, i32(std::lround(f32(this.settings.fontSize) * scale))));
+    this.font.load(files, std::max(8, i32(std::lround(f32(this.file.options.fontSize) * scale))));
   }
 
   i32 topHeight() const { return this.font.getHeight() + 12; }
@@ -329,6 +384,7 @@ private:
 
   void rebuild()
   {
+    this.tooltip.dismiss();
     this.context.columns = this.pageView.columns(this.font);
     this.currentPage().rebuild(this.context);
     this.pageView.clampScroll(this.currentPage(), this.font);
@@ -430,6 +486,8 @@ private:
     if (focus && !this.hasFocus)
     {
       this.refresh();
+      if (this.file.refresh())
+        this.useOptions();
       this.setTheme();
     }
     this.hasFocus = focus;
@@ -486,12 +544,12 @@ private:
     if (control && (IsKeyPressed(KEY_MINUS) || IsKeyPressed(KEY_KP_SUBTRACT)))
       this.changeFontSize(-1);
     if (control && IsKeyPressed(KEY_B))
-      this.settings.showParent = !this.settings.showParent;
+      this.state.showParent = !this.state.showParent;
     if (IsKeyPressed(KEY_TAB))
       this.showView(this.context.view.next());
     if (IsKeyPressed(KEY_F9))
-      if (!dynamic_cast<ThemePage*>(&this.currentPage()))
-        this.show(std::makeUnique<ThemePage>(themes::all(), this.settings.theme));
+      if (!dynamic_cast<OptionsPage*>(&this.currentPage()))
+        this.show(std::makeUnique<OptionsPage>(this.file.options, this.file.getFile().u8string(), themes::all()));
     if (IsKeyPressed(KEY_F5))
       this.refresh();
     if (!alt)
@@ -550,6 +608,7 @@ private:
   // Empty rows and headings are stepped over.
   void moveSelection(i32 step)
   {
+    this.tooltip.dismiss();
     Page& page = this.currentPage();
     i32 last = i32(page.rows.size()) - 1;
     if (last < 0)
@@ -588,10 +647,9 @@ private:
 
   void changeFontSize(i32 step)
   {
-    this.settings.fontSize = std::clamp(this.settings.fontSize + step, 8, 48);
-    this.loadFont();
-    this.layOut();
-    this.rebuild();
+    this.file.options.fontSize = std::clamp(this.file.options.fontSize + step, 8, 48);
+    this.file.save();
+    this.useOptions();
   }
 
   void handleMouse()
@@ -624,11 +682,47 @@ private:
       }
   }
 
+  // The tooltip comes and goes with what is under the mouse.
+  void followMouse()
+  {
+    Vector2 mouse = GetMousePosition();
+    Vector2 moved = GetMouseDelta();
+    bool isAway = !IsCursorOnScreen() || this.dragsThumb || this.dragsEdge;
+    const Action* under = isAway || this.file.options.tooltip == TooltipContent::Nothing ? nullptr : this.contentAt(mouse);
+    if (this.tooltip.isTimeFor(under, moved.x != 0.0f || moved.y != 0.0f, this.file.options.tooltipDelay))
+      this.showTooltip(mouse);
+  }
+
+  // Whether there is more of it than its line in a list says.
+  bool hasInside(const Place& place)
+  {
+    const SourceFile* file = this.program.file(place.path);
+    const Declaration* declaration = file ? DeclarationFinder::find(*file, place) : nullptr;
+    return declaration && (declaration->kind.isScope() || declaration->kind.isFunction() || declaration->lineCount() > 1);
+  }
+
+  // What is under the mouse goes to: a link, else the row's own.
+  const Action* contentAt(Vector2 mouse)
+  {
+    for (auto [view, page] : {std::Pair<const RowView*, const Page*>(&this.parentView, &this.parent),
+                              std::Pair<const RowView*, const Page*>(&this.pageView, &this.currentPage())})
+      if (i32 index = view->rowAt(*page, this.font, mouse); index >= 0)
+      {
+        const Row& row = page->rows[index];
+        const Span* span = view->spanAt(row, page->codeShift, this.font, mouse);
+        if (span && span->action != Action::Tag::None)
+          return &span->action;
+        return row.open || row.action == Action::Tag::None ? nullptr : &row.action;
+      }
+    return nullptr;
+  }
+
   void handleWheel(Vector2 mouse)
   {
     f32 wheel = GetMouseWheelMove();
     if (wheel == 0.0f)
       return;
+    this.tooltip.dismiss();
     i32 steps = wheel > 0.0f ? std::max(1, i32(wheel)) : std::min(-1, i32(wheel));
     if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
       this.changeFontSize(steps);
@@ -645,7 +739,7 @@ private:
 
   bool isOnEdge(Vector2 mouse) const
   {
-    return this.settings.showParent && mouse.y >= f32(this.parentView.y) && std::abs(mouse.x - f32(this.pageView.x)) < 4.0f;
+    return this.state.showParent && mouse.y >= f32(this.parentView.y) && std::abs(mouse.x - f32(this.pageView.x)) < 4.0f;
   }
 
   void handleDrags(Vector2 mouse)
@@ -662,7 +756,7 @@ private:
       this.dragsThumb = !this.dragsEdge && this.pageView.isOnScrollBar(mouse);
     }
     if (this.dragsEdge)
-      this.settings.parentColumns = std::clamp(i32(mouse.x) / this.font.getWidth(), 10, 100);
+      this.state.parentColumns = std::clamp(i32(mouse.x) / this.font.getWidth(), 10, 100);
     if (this.dragsThumb)
     {
       Page& page = this.currentPage();
@@ -722,7 +816,7 @@ private:
   {
     if (position.path.empty())
       return;
-    std::String address = this.settings.editor;
+    std::String address = this.file.options.editor;
     This::replace(address, "{file}", fileUri::of(this.program.placeOf(position.path)).substr(This::platformPathStart()));
     This::replace(address, "{line}", std::toString(position.line));
     platform::openAddress(address);

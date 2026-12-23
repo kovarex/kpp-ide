@@ -14,7 +14,7 @@ suite Window
       SetConfigFlags(FLAG_WINDOW_HIDDEN);
       InitWindow(1300, 800, "kpp-ide tests");
       this.hasWindow = true;
-      this.app = std::makeUnique<App>(Settings(), exampleFolder());
+      this.app = std::makeUnique<App>(OptionsFile(), State(), exampleFolder());
       this.app->layOut();
     }
 
@@ -48,6 +48,56 @@ suite Window
     this.app->act(Action::Forward());
     check(this.app->currentPage().getName() == "Belt");
     this.app->draw();
+  }
+
+  std::String tooltipOf(App& app, const Action& action)
+  {
+    PeekPage page(app.contentOf(action), TooltipContent::Inside);
+    PageContext context(app.getProgram());
+    page.rebuild(context);
+    return textOf(page);
+  }
+
+  test TooltipShowsWhatIsInside : AppFixture
+  {
+    std::String type = tooltipOf(*this.app, Action::GoToName(CodePosition{"src/Main.kpp", 3, CodePosition::NOT_KNOWN, "Belt"}));
+    check(has(type, "Private data 2"), type);
+    check(!has(type, "show:"), type);
+    std::String method = tooltipOf(*this.app, Action::ToggleCode(Place{"src/Belt/Belt.kpp", "Belt::update"}));
+    check(has(method, "for (i32& item : this.items)"), method);
+    check(tooltipOf(*this.app, Action::ToggleCode(Place{"src/Belt/Belt.kpp", "Belt::speed"})).empty());
+    check(has(tooltipOf(*this.app, Action::OpenPackage("src/Belt")), "Ring<T, SIZE>"));
+    this.app->act(Action::OpenPackage("src/Belt"));
+    for (i32 y = 0; y < 400 && !this.app->getTooltip(); y += 10)
+      this.app->showTooltip(Vector2{700.0f, f32(y)});
+    require(this.app->getTooltip() != nullptr);
+    this.app->draw();
+    this.app->act(Action::Back());
+    check(!this.app->getTooltip());
+  }
+
+  test TooltipWaitsForTheMouse : AppFixture
+  {
+    Tooltip tooltip;
+    Action action = Action::OpenPackage("src");
+    check(!tooltip.isTimeFor(&action, false, 0)); // the page moved, not the mouse
+    check(!tooltip.isPending());
+    check(!tooltip.isTimeFor(&action, true, 60));
+    check(tooltip.isPending());
+    std::thisThread::sleepFor(std::Milliseconds(80));
+    check(tooltip.isTimeFor(&action, false, 60));
+    tooltip.dismiss(); // a click
+    check(!tooltip.isTimeFor(&action, true, 0));
+    check(!tooltip.isTimeFor(nullptr, true, 0));
+    check(tooltip.isTimeFor(&action, true, 0));
+  }
+
+  test OptionsAreChosenOnTheirPage : AppFixture
+  {
+    this.app->act(Action::SetOption(OptionValue{"tooltip", "Code"}));
+    check(this.app->getOptionsFile().options.tooltip == TooltipContent::Code);
+    this.app->act(Action::SetOption(OptionValue{"tooltipDelay", "0"}));
+    check(this.app->getOptionsFile().options.tooltipDelay == 0);
   }
 
   test AddressHasTheWholeWay : AppFixture

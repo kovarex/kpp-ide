@@ -1,0 +1,5 @@
+struct OptionValue
+{
+  std::String name; // of the option, as in its file
+  std::String value;
+};

@@ -1,0 +1,38 @@
+// Where kpp-ide was left on this computer: the next one starts there.
+class State
+{
+public:
+  std::String project; // the folder opened last
+  i32 windowWidth = 1400;
+  i32 windowHeight = 900;
+  i32 parentColumns = 34; // the list beside the page
+  bool showParent = true;
+
+  static std::filesystem::path place() { return platform::stateFolder() / "state.ini"; }
+
+  static State load()
+  {
+    std::Optional<std::String> text = readFile(This::place());
+    if (!text)
+      text = readFile(OptionsFile::oldPlace());
+    return This::parse(text ? std::StringView(*text) : std::StringView());
+  }
+
+  static State parse(std::StringView text)
+  {
+    State result;
+    savedValues::read(result, text);
+    result.windowWidth = std::clamp(result.windowWidth, 400, 10000);
+    result.windowHeight = std::clamp(result.windowHeight, 300, 10000);
+    result.parentColumns = std::clamp(result.parentColumns, 10, 100);
+    return result;
+  }
+
+  void save() const
+  {
+    std::ErrorCode error;
+    std::filesystem::create_directories(This::place().parent_path(), error);
+    std::OutFileStream out(This::place().c_str());
+    out << savedValues::write(this);
+  }
+};

@@ -1,0 +1,68 @@
+// The options, each with the values to choose from.
+class OptionsPage : public Page
+{
+  const Options& options;
+  std::String file;
+  std::Vector<ThemeChoice> themes;
+
+  static constexpr i32 LABEL_WIDTH = 10;
+
+public:
+  OptionsPage(const Options& options, const std::String& file, std::Vector<ThemeChoice> themes)
+    : options(options), file(file), themes(std::move(themes)) {}
+
+  virtual std::String getPath() const override { return ""; }
+  virtual std::String getName() const override { return "options"; }
+
+protected:
+  virtual void build(PageContext& context) override
+  {
+    this.addRow(RowKind::Title).put(DeclarationRows::MARGIN, context.columns, "Options", Ink::Title);
+    this.addRow().put(DeclarationRows::MARGIN, context.columns,
+                      std::toString("Kept in ", this.file, ", which can be shared between computers."), Ink::Dim);
+    this.addHeading("Tooltip", context);
+    this.addChoices("shows", "tooltip", {{"Inside", "what is inside"}, {"Code", "the code"}, {"Nothing", "nothing"}},
+                    this.options.tooltip.str());
+    this.addChoices("after", "tooltipDelay", {{"0", "no time"}, {"300", "0.3 s"}, {"600", "0.6 s"}, {"1000", "1 s"}},
+                    std::toString(this.options.tooltipDelay));
+    this.addChoices("lines", "tooltipLines", {{"10", "10"}, {"25", "25"}, {"50", "50"}},
+                    std::toString(this.options.tooltipLines));
+    this.addHeading("Text", context);
+    this.addChoices("size", "fontSize", {{"12", "12"}, {"14", "14"}, {"16", "16"}, {"18", "18"}, {"20", "20"}, {"24", "24"}},
+                    std::toString(this.options.fontSize));
+    this.addHeading("Theme", context);
+    this.addThemes(context);
+  }
+
+private:
+  void addHeading(std::StringView text, const PageContext& context)
+  {
+    this.addEmpty();
+    this.addRow(RowKind::Heading).put(DeclarationRows::MARGIN, context.columns, text, Ink::Title);
+  }
+
+  // Each value with its words here.
+  void addChoices(std::StringView label, const std::String& option,
+                  const std::Vector<std::Pair<std::String, std::String>>& values, std::StringView now)
+  {
+    Row& row = this.addRow();
+    row.put(DeclarationRows::MARGIN, This::LABEL_WIDTH, label, Ink::Dim);
+    i32 column = DeclarationRows::MARGIN + This::LABEL_WIDTH;
+    for (const auto& [value, words] : values)
+      column = putChoice(row, column, words, value == now, Action::SetOption(OptionValue{option, value}));
+  }
+
+  void addThemes(const PageContext& context)
+  {
+    i32 nameWidth = 0;
+    for (const ThemeChoice& theme : this.themes)
+      nameWidth = std::max(nameWidth, utf8::length(theme.name));
+    for (const ThemeChoice& theme : this.themes)
+    {
+      Row& row = this.addRow();
+      row.action = Action::SetOption(OptionValue{"theme", theme.name});
+      row.put(DeclarationRows::MARGIN, nameWidth, theme.name, theme.name == this.options.theme ? Ink::Chosen : Ink::Link);
+      row.put(DeclarationRows::MARGIN + nameWidth + 2, context.columns, theme.about, Ink::Dim);
+    }
+  }
+};

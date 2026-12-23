@@ -6,6 +6,8 @@ class OutlinePage : public Page
   std::Vector<Place> open;
 
 public:
+  bool hasChoices = true; // of what to show
+
   OutlinePage(const Place& place) : place(place) {}
   const Place& getPlace() const { return this.place; }
   virtual std::String getPath() const override { return this.place.path; }
@@ -95,6 +97,8 @@ private:
     if (type && !type->comment.empty())
       this.addRow().put(DeclarationRows::MARGIN, room, type->comment, Ink::Comment);
 
+    if (!this.hasChoices)
+      return;
     Row& choices = this.addRow();
     i32 column = choices.put(DeclarationRows::MARGIN, 6, "show:", Ink::Dim) + 1;
     column = putChoice(choices, column, "overview", !this.showCode, Action::ShowCode(false));

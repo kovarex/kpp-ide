@@ -16,6 +16,13 @@ namespace platform
     ShellExecuteW(nullptr, L"open", widen(address).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
   }
 
+  // For what is only of this computer.
+  std::filesystem::path stateFolder()
+  {
+    const char* folder = std::getenv("LOCALAPPDATA");
+    return std::filesystem::path(folder ? folder : ".") / "kpp-ide";
+  }
+
   std::filesystem::path settingsFolder()
   {
     const char* folder = std::getenv("APPDATA");

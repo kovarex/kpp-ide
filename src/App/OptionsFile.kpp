@@ -1,0 +1,51 @@
+// The options and the file they are in: nothing else is in it or beside it, so it can be shared between computers. It is written
+// when an option is changed here, and read again when it was changed elsewhere.
+class OptionsFile
+{
+  std::filesystem::path file; // empty when they are not kept
+  std::String text;           // as it was read or written last
+
+public:
+  Options options;
+
+  OptionsFile() = default;
+
+  OptionsFile(const std::filesystem::path& file) : file(file)
+  {
+    if (!this.refresh())
+      if (std::Optional<std::String> old = readFile(This::oldPlace()))
+        this.options = Options::parse(*old);
+  }
+
+  const std::filesystem::path& getFile() const { return this.file; }
+  static std::filesystem::path place() { return platform::settingsFolder() / "options.ini"; }
+
+  // Where the options and the state were together before.
+  static std::filesystem::path oldPlace() { return platform::settingsFolder() / "settings.ini"; }
+
+  // Whether the file has something new.
+  bool refresh()
+  {
+    if (this.file.empty())
+      return false;
+    std::Optional<std::String> now = readFile(this.file);
+    if (!now || *now == this.text)
+      return false;
+    this.text = std::move(*now);
+    this.options = Options::parse(this.text);
+    return true;
+  }
+
+  void save()
+  {
+    if (this.file.empty())
+      return;
+    if (std::Optional<std::String> now = readFile(this.file))
+      this.text = std::move(*now);
+    this.text = savedValues::write(this.options, this.text);
+    std::ErrorCode error;
+    std::filesystem::create_directories(this.file.parent_path(), error);
+    std::OutFileStream out(this.file.c_str());
+    out << this.text;
+  }
+};

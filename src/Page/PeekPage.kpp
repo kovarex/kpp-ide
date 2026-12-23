@@ -1,0 +1,73 @@
+// What a tooltip shows: what is inside a package, a class or a function.
+class PeekPage : public Page
+{
+  Action about; // OpenPackage, OpenPlace or ToggleCode
+  TooltipContent content = TooltipContent::Inside;
+
+public:
+  PeekPage(const Action& about, TooltipContent content) : about(about), content(content) {}
+  virtual std::String getPath() const override { return ""; }
+  virtual std::String getName() const override { return ""; }
+
+  // Leaves out what is too much, and says so.
+  void limitTo(i32 count)
+  {
+    if (i32(this.rows.size()) <= count)
+      return;
+    usize kept = usize(std::max(1, count - 1));
+    std::String more = std::toString("… ", this.rows.size() - kept, " more lines");
+    this.rows.resize(kept);
+    this.addRow().put(DeclarationRows::MARGIN, 40, more, Ink::Dim);
+  }
+
+  i32 usedColumns() const
+  {
+    i32 result = 0;
+    for (const Row& row : this.rows)
+      for (const Span& span : row.spans)
+        result = std::max(result, span.column + span.width);
+    return result;
+  }
+
+protected:
+  virtual void build(PageContext& context) override
+  {
+    if (this.about == Action::Tag::OpenPackage)
+    {
+      if (context.program.package(this.about[Action::Tag::OpenPackage]))
+        this.take(PackagePage(this.about[Action::Tag::OpenPackage]), context);
+    }
+    else if (this.about == Action::Tag::OpenPlace)
+      this.addPlace(this.about[Action::Tag::OpenPlace], context);
+    else if (this.about == Action::Tag::ToggleCode)
+      this.addPlace(this.about[Action::Tag::ToggleCode], context);
+  }
+
+private:
+  void addPlace(const Place& place, PageContext& context)
+  {
+    const SourceFile* file = context.program.file(place.path);
+    if (!file)
+      return;
+    const Declaration* declaration = place.name.empty() ? nullptr : DeclarationFinder::find(*file, place);
+    if (!declaration && !place.name.empty())
+      return;
+    if (this.content == TooltipContent::Inside && (!declaration || declaration->kind.isScope()))
+    {
+      OutlinePage page(place);
+      page.hasChoices = false;
+      this.take(std::move(page), context);
+      return;
+    }
+    if (declaration && !declaration->comment.empty())
+      this.addRow().put(DeclarationRows::MARGIN, context.columns, declaration->comment, Ink::Comment);
+    CodeRows::add(this.rows, context, file->path, declaration ? declaration->firstLine : 1,
+                  declaration ? declaration->lastLine : file->lines + 1);
+  }
+
+  void take(Page&& page, PageContext& context)
+  {
+    page.rebuild(context);
+    this.rows = std::move(page.rows);
+  }
+};

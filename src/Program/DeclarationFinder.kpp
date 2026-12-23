@@ -12,6 +12,18 @@ public:
     return finder.best;
   }
 
+  // The innermost declaration around a line; one without a name when there is none.
+  static Place placeAt(const SourceFile& file, u32 line)
+  {
+    Place result{file.path};
+    for (const Declaration* declaration : This::around(file, line))
+    {
+      result.name << (result.name.empty() ? "" : "::") << declaration->name;
+      result.line = declaration->line;
+    }
+    return result;
+  }
+
   // The declarations around a line, the outermost first.
   static std::Vector<const Declaration*> around(const SourceFile& file, u32 line)
   {

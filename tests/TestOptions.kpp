@@ -1,0 +1,55 @@
+suite OptionsAndState
+{
+  test EverythingIsReadBack
+  {
+    Options options;
+    options.fontSize = 20;
+    options.theme = "tokyo-night";
+    options.editor = "editor://open?file={file}&line={line}";
+    options.tooltip = TooltipContent::Code;
+    options.tooltipDelay = 0;
+    std::String text = savedValues::write(options);
+    check(has(text, "theme = tokyo-night\n"), text);
+    Options read = Options::parse(text);
+    check(read.fontSize == 20);
+    check(read.theme == "tokyo-night");
+    check(read.editor == options.editor);
+    check(read.tooltip == TooltipContent::Code);
+    check(read.tooltipDelay == 0);
+
+    State state;
+    state.project = "C:/a folder/game";
+    state.showParent = false;
+    State readState = State::parse(savedValues::write(state));
+    check(readState.project == state.project);
+    check(!readState.showParent);
+  }
+
+  test NonsenseIsLeftOut
+  {
+    check(Options::parse("fontSize = big\r\ntooltip = all\r\nunknown = 1\r\nno value\r\n").fontSize == Options().fontSize);
+    check(State::parse("windowWidth = 3\r\n").windowWidth == 400);
+  }
+
+  test OtherLinesStay
+  {
+    std::String text = savedValues::write(Options(), "# mine\ntheme = light\nnewer = 5\n");
+    check(text.starts_with("# mine\nnewer = 5\ntheme = auto\n"), text);
+  }
+
+  test FileIsSharedBetweenTwo
+  {
+    std::filesystem::path place = std::filesystem::temp_directory_path() / "kpp-ide-tests-options.ini";
+    std::ErrorCode error;
+    std::filesystem::remove(place, error);
+    OptionsFile first(place);
+    first.save();
+    OptionsFile second(place);
+    first.options.theme = "light";
+    first.save();
+    check(second.refresh());
+    check(second.options.theme == "light");
+    check(!second.refresh());
+    std::filesystem::remove(place, error);
+  }
+}

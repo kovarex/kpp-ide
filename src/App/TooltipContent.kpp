@@ -1,0 +1,2 @@
+// What the tooltip shows of what is under the mouse. Inside: of a class the list of what is in it, of a function its code.
+enum class TooltipContent : u8 { Inside, Code, Nothing };

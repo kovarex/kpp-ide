@@ -1,0 +1,28 @@
+// How the reader wants kpp-ide to be, on every computer.
+class Options
+{
+public:
+  std::String theme = themes::AUTO;                   // see Themes.kpp
+  i32 fontSize = 16;                                  // in pixels of a screen at 100 %
+  std::String font;                                   // a .ttf file; empty for the system's
+  std::String editor = "vscode://file/{file}:{line}"; // what opens a line for editing
+  TooltipContent tooltip = TooltipContent::Inside;
+  i32 tooltipDelay = 300;                             // in milliseconds
+  i32 tooltipLines = 25;                              // at most
+
+  static Options parse(std::StringView text)
+  {
+    Options result;
+    result.read(text);
+    return result;
+  }
+
+  // Of `name = value` lines.
+  void read(std::StringView text)
+  {
+    savedValues::read(this, text);
+    this.fontSize = std::clamp(this.fontSize, 8, 48);
+    this.tooltipDelay = std::clamp(this.tooltipDelay, 0, 10000);
+    this.tooltipLines = std::clamp(this.tooltipLines, 3, 200);
+  }
+};
