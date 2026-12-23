@@ -67,7 +67,9 @@ public:
       This::putInside(row, u32(type.children.size()));
       row.put(This::KIND_COLUMN, This::KIND_WIDTH, This::kindName(type.kind), Ink::Keyword);
       row.put(This::NAME_COLUMN, nameWidth, this.shownName(item), Ink::Type);
+      row.second = Action::ToggleCode(this.placeOf(item));
       this.putComment(row, This::NAME_COLUMN + nameWidth + 2, type);
+      this.addCode(item);
     }
   }
 
@@ -250,7 +252,8 @@ private:
     {
       const Declaration& declaration = *item.declaration;
       Place place = this.placeOf(item);
-      Row& row = this.entry(item, declaration.children.empty() ? Action::ToggleCode(place) : Action::OpenPlace(place));
+      Row& row = this.entry(item, this.definitionOf(item));
+      row.second = Action::ToggleCode(place);
       i32 column = This::MARGIN;
       if (typeWidth > 0)
       {
@@ -262,7 +265,7 @@ private:
         row.put(std::max(end, column + nameWidth) + 2, 60, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);
       else
         this.putComment(row, std::max(end, column + nameWidth) + 2, declaration);
-      this.addCode(item, declaration.children.empty());
+      this.addCode(item);
     }
   }
 
@@ -282,6 +285,20 @@ private:
       This::putNameAndLines(row, this.context.columns, this.shownName(item), isType ? Ink::Type : Ink::Text,
                             hasLines ? withThousands(declaration.lineCount()) : std::String());
     }
+  }
+
+  // Where a click on data goes: to its type.
+  Action definitionOf(const Item& item) const
+  {
+    const Declaration& declaration = *item.declaration;
+    if (!declaration.children.empty())
+      return Action::OpenPlace(this.placeOf(item));
+    const std::String& text = declaration.kind == DeclarationKind::Alias ? declaration.nameAndRest() : declaration.type;
+    usize start = declaration.kind == DeclarationKind::Alias ? declaration.name.size() : 0;
+    std::String type = CodeRows::firstType(text.substr(std::min(start, text.size())), this.context.program);
+    if (type.empty())
+      return Action::None();
+    return Action::GoToName(CodePosition{item.path, declaration.line, CodePosition::NOT_KNOWN, type});
   }
 
   static std::String typeOf(const Declaration& declaration)
@@ -309,7 +326,7 @@ private:
         row.put(end + 2, this.context.columns - end - 2 - This::MARGIN, item.path.substr(item.path.rfind('/') + 1), Ink::Dim);
       else
         this.putComment(row, end + 2, function);
-      this.addCode(item, true);
+      this.addCode(item);
     }
   }
 
@@ -324,9 +341,9 @@ private:
     return result;
   }
 
-  void addCode(const Item& item, bool allowed)
+  void addCode(const Item& item)
   {
-    if (!allowed || !this.open)
+    if (!this.open)
       return;
     bool shown = std::anyOf(this.open->begin(), this.open->end(), [&](const Place& place)
     {

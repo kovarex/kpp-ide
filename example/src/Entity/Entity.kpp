@@ -1,5 +1,7 @@
 class Entity
 {
 public:
+  Direction direction = Direction::North;
+
   virtual void update() = 0;
 };

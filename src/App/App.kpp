@@ -25,7 +25,7 @@ class App
   static constexpr i32 WHEEL_ROWS = 3;
   static constexpr i32 SEARCH_COLUMNS = 34;
   static constexpr const char* HINT =
-    "click: open   right click: uses   type: search   Backspace: back   Ctrl+E: edit   Ctrl+wheel: text size   F9: theme";
+    "click: go there   Ctrl+click: its code here   right click: uses   type: search   Backspace: back   Ctrl+E: edit   F9: theme";
 
 public:
   // The window is there already.
@@ -500,11 +500,12 @@ private:
       this.showUsesOf(row);
     else if (IsKeyPressed(KEY_LEFT) && (row.open || row.kind == RowKind::Code))
       this.closeCode();
-    else if (IsKeyPressed(KEY_RIGHT) && row.action == Action::Tag::ToggleCode && !row.open ||
-             (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) && row.action != Action::Tag::None)
+    else if (IsKeyPressed(KEY_RIGHT) && row.codeToggle() && !row.open)
+      this.act(Action(*row.codeToggle())); // (a copy: the row goes away)
+    else if ((IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) && row.action != Action::Tag::None)
     {
       this.search.focused = false;
-      this.act(Action(row.action)); // (a copy: the row goes away)
+      this.act(Action(row.action));
     }
   }
 
@@ -519,7 +520,7 @@ private:
       --row;
     if (!page.rows[row].open)
       return;
-    this.act(Action(page.rows[row].action));
+    this.act(Action(*page.rows[row].codeToggle()));
     this.select(row);
   }
 
@@ -575,6 +576,7 @@ private:
     Vector2 mouse = GetMousePosition();
     this.handleWheel(mouse);
     this.handleDrags(mouse);
+    bool isControl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     const Action* under = this.actionAt(mouse);
     SetMouseCursor(this.isOnEdge(mouse) ? MOUSE_CURSOR_RESIZE_EW : under ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !this.dragsThumb && !this.dragsEdge)
@@ -582,8 +584,9 @@ private:
       this.search.focused = this.isOnSearch(mouse);
       if (i32 row = this.pageView.rowAt(this.currentPage(), this.font, mouse); row >= 0)
         this.currentPage().selected = row;
-      if (under)
-        this.act(Action(*under));
+      const Action* code = isControl ? this.codeToggleAt(mouse) : nullptr;
+      if (code || under)
+        this.act(Action(code ? *code : *under));
     }
     else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
       if (i32 index = this.pageView.rowAt(this.currentPage(), this.font, mouse); index >= 0)
@@ -646,6 +649,13 @@ private:
       page.scroll = i32(i64(i32(mouse.y) - this.pageView.y - size / 2) * hidden / room);
       this.pageView.clampScroll(page, this.font);
     }
+  }
+
+  // What a click with Ctrl there does.
+  const Action* codeToggleAt(Vector2 mouse)
+  {
+    i32 index = this.pageView.rowAt(this.currentPage(), this.font, mouse);
+    return index >= 0 ? this.currentPage().rows[index].codeToggle() : nullptr;
   }
 
   // What a click there does; null for nothing.

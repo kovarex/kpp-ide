@@ -57,6 +57,16 @@ public:
     return end;
   }
 
+  // The first of the program's types in a type's text; empty when there is none.
+  static std::String firstType(const std::String& text, const Program& program)
+  {
+    SourceText source = SourceText::of(text);
+    for (const Token& token : source.tokens)
+      if (std::String word = source.text.substr(token.offset, token.length); program.hasType(word))
+        return word;
+    return "";
+  }
+
 private:
   CodeRows(const std::String& path, const SourceText& source) : path(path), source(source) {}
 

@@ -4,6 +4,7 @@ struct Row
   RowKind kind = RowKind::Entry;
   std::Vector<Span> spans;
   Action action;
+  Action second;        // of a click with Ctrl: shows the code here, where the click itself goes elsewhere
   Place place;          // the declaration it shows
   CodePosition source;  // the line the editor opens
   i32 barColumn = -1;   // where its size's bar starts
@@ -11,6 +12,14 @@ struct Row
   bool open = false;    // its code is shown below it
 
   static constexpr i32 BAR_WIDTH = 10;
+
+  // What opens or closes its code below it; null when nothing does.
+  const Action* codeToggle() const
+  {
+    if (this.second == Action::Tag::ToggleCode)
+      return &this.second;
+    return this.action == Action::Tag::ToggleCode ? &this.action : nullptr;
+  }
 
   // Puts text at a column, cut to a width; the column after it.
   i32 put(i32 column, i32 width, std::StringView text, Ink ink, Action action = Action::None())

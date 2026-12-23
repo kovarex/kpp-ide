@@ -16,7 +16,7 @@ suite Pages
     check(!has(text, "order:"));
     check(has(text, "Belt"));
     check(has(text, "     34                  1  package Belt    "));
-    check(has(text, "      9                  2  package Entity\n"));
+    check(has(text, "     11                  2  package Entity\n"));
     check(has(text, "Moves items along the ground."));
     check(has(text, "i32 main()"));
   }
@@ -33,6 +33,23 @@ suite Pages
     check(has(text, "Public methods 4"));
     check(has(text, "virtual void update() override  Moves every item on."));
     check(!has(text, "for (i32& item"));
+  }
+
+  test DataLeadsToItsType : PageFixture
+  {
+    OutlinePage page(Place{"src/Entity/Entity.kpp", "Entity"});
+    page.rebuild(this.context);
+    const auto data = std::findIf(page.rows.begin(), page.rows.end(),
+                                  [](const Row& row) { return row.place.name == "Entity::direction"; });
+    require(data != page.rows.end());
+    require(data->action == Action::Tag::GoToName);
+    check(data->action[Action::Tag::GoToName].name == "Direction");
+    require(data->codeToggle() != nullptr);
+    Action toggle = *data->codeToggle();
+    usize closed = page.rows.size();
+    page.act(toggle);
+    page.rebuild(this.context);
+    check(page.rows.size() == closed + 1);
   }
 
   test TypesInAClassAreLinks : PageFixture

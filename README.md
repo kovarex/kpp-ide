@@ -17,7 +17,8 @@ dropped on the window is opened instead.
 
 | | |
 |---|---|
-| click | open a package or class, open or close a method, go to the declaration of a name in code or of a type in a list |
+| click | open a package or class, go to the type of data, open or close a method, go to the declaration of a name in code or of a type in a list |
+| Ctrl+click | show the code of the entry in its place, or close it |
 | right click | the uses of a name or of an entry |
 | typing | search the names of the whole program: `tlm` finds `TransportLineManager`, `Inserter::hand` its members |
 | Backspace, Alt+Left, the mouse's back button | back; Alt+Right goes forward |

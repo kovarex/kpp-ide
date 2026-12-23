@@ -75,6 +75,13 @@ suite Window
     check(this.app->currentPage().getPath() == "src/Entity/Direction.kpp");
   }
 
+  test DataOfOneTypeNeedsNoCompiler : AppFixture
+  {
+    this.app->act(Action::GoToName(CodePosition{"src/Entity/Entity.kpp", 4, CodePosition::NOT_KNOWN, "Direction"}));
+    check(!this.app->isWaiting());
+    check(this.app->currentPage().getName() == "Direction");
+  }
+
   test CompilerTellsOverloadsApart : AppFixture
   {
     this.app->act(Action::GoToName(CodePosition{"src/Main.kpp", 5, 7, "update"})); // belt.update()
